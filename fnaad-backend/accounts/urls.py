@@ -1,5 +1,5 @@
 from django.urls import path
-from .views import RegisterView, MeView, RegisterPushTokenView, ChangePasswordView, UpdateProfileView, DeleteAccountView, PauseAccountView
+from .views import RegisterView, MeView, RegisterPushTokenView, ChangePasswordView, UpdateProfileView, DeleteAccountView, PauseAccountView, ReactivateAccountView
 from .views import RegisterView, MeView, RegisterPushTokenView, RegisterWebPushView, ChangePasswordView, UpdateProfileView, RequestPasswordResetView, ConfirmPasswordResetView, NotificationListView, MarkNotificationReadView, MarkNotificationsReadView, DeleteNotificationView, ClearNotificationsView, FollowerProfileView
 
 urlpatterns = [
@@ -12,6 +12,7 @@ urlpatterns = [
     path("update-profile/", UpdateProfileView.as_view(), name="update-profile"),
     path("delete-account/", DeleteAccountView.as_view(), name="delete-account"),
     path("pause-account/", PauseAccountView.as_view(), name="pause-account"),
+    path("reactivate-account/", ReactivateAccountView.as_view(), name="reactivate-account"),
     path("request-password-reset/", RequestPasswordResetView.as_view(), name="request-password-reset"),
     path("confirm-password-reset/", ConfirmPasswordResetView.as_view(), name="confirm-password-reset"),
     path("notifications/", NotificationListView.as_view(), name="notifications"),

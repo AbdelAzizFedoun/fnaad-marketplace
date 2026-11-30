@@ -10,6 +10,7 @@ import uuid
 
 from django.core.mail import send_mail
 from django.shortcuts import get_object_or_404
+from django.contrib.auth import authenticate
 from django.db import transaction, IntegrityError
 from django.db.models.deletion import ProtectedError
 from rest_framework.views import APIView
@@ -123,6 +124,20 @@ class PauseAccountView(APIView):
         request.user.is_paused = paused
         request.user.save(update_fields=["is_paused"])
         return Response({"paused": paused})
+
+class ReactivateAccountView(APIView):
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+    def post(self, request):
+        email = str(request.data.get("email", "")).strip().lower()
+        password = request.data.get("password", "")
+        user = User.objects.filter(email__iexact=email, is_paused=True, is_active=True).first()
+        if not user or not user.check_password(password):
+            return Response({"detail": "Invalid email or password."}, status=status.HTTP_400_BAD_REQUEST)
+        user.is_paused = False
+        user.save(update_fields=["is_paused"])
+        return Response({"detail": "Account reactivated successfully."})
 
 
 class NotificationListView(generics.ListAPIView):

@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { View, Text, TextInput, Pressable, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from "react-native";
 import Image from "../components/MediaImage";
 import { useRouter } from "expo-router";
-import { loginUser } from "../services/api";
+import { loginUser, reactivateAccount } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
 import { useTheme } from "../context/ThemeContext";
@@ -22,9 +22,11 @@ export default function LoginScreen() {
   const [errorMsg, setErrorMsg] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [pausedAccount, setPausedAccount] = useState(false);
 
   const handleLogin = async () => {
     setErrorMsg("");
+    setPausedAccount(false);
     if (!email.trim() || !password) {
       setErrorMsg(t("formFixErrors"));
       return;
@@ -40,7 +42,10 @@ export default function LoginScreen() {
       if (!err.response || err.code === "ERR_NETWORK" || err.message?.toLowerCase().includes("network")) {
         setErrorMsg(t("serverUnreachable") || "You are offline. Please check your internet connection and try again.");
       } else {
-        setErrorMsg(t("loginError"));
+        const detail = err.response?.data?.detail;
+        const paused = typeof detail === "string" && detail.toLowerCase().includes("paused");
+        setPausedAccount(paused);
+        setErrorMsg(paused ? "This account is paused." : t("loginError"));
       }
     } finally {
       setLoading(false);
@@ -67,6 +72,7 @@ export default function LoginScreen() {
         <Text style={styles.title}>{t("loginTitle")}</Text>
 
         {errorMsg ? <Text style={styles.error} accessibilityLiveRegion="polite">{errorMsg}</Text> : null}
+        {pausedAccount ? <Pressable style={styles.reactivateBtn} onPress={async () => { setLoading(true); try { await reactivateAccount(email.trim().toLowerCase(), password); await loginUser(email.trim().toLowerCase(), password); await refreshUser(); setLoggedIn(true); router.push("/"); } catch { setErrorMsg("Could not reactivate the account. Check your password and try again."); } finally { setLoading(false); } }}><Text style={styles.reactivateText}>Reactivate account</Text></Pressable> : null}
 
         <Text style={styles.label}>{t("emailField")}</Text>
         <TextInput
@@ -141,6 +147,8 @@ function createStyles(
     passwordToggle: { minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center" },
     btn: { backgroundColor: colors.accent, borderRadius: 8, padding: 14, alignItems: "center", marginTop: 8 },
     btnText: { color: colors.accentText, fontWeight: "700", fontSize: 13 },
+    reactivateBtn: { borderWidth: 1, borderColor: colors.accent, borderRadius: 8, padding: 13, alignItems: "center", marginBottom: 8 },
+    reactivateText: { color: colors.accent, fontWeight: "700", fontSize: 13 },
     forgotLink: { color: colors.accent, textAlign: "center", marginTop: 18, fontSize: 12, fontWeight: "600" },
     createAccountLink: { color: colors.textMuted, textAlign: "center", marginTop: 14, fontSize: 12, fontWeight: "600" },
   });
