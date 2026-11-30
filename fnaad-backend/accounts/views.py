@@ -10,7 +10,7 @@ import uuid
 
 from django.core.mail import send_mail
 from django.shortcuts import get_object_or_404
-from django.db import transaction
+from django.db import transaction, IntegrityError
 from django.db.models.deletion import ProtectedError
 from rest_framework.views import APIView
 
@@ -101,7 +101,7 @@ class DeleteAccountView(APIView):
         try:
             with transaction.atomic():
                 user.delete()
-        except ProtectedError:
+        except (ProtectedError, IntegrityError):
             # Preserve order history, but remove the person's identifying data
             # and prevent any future login or public profile access.
             tombstone = uuid.uuid4().hex[:16]
@@ -112,10 +112,11 @@ class DeleteAccountView(APIView):
             user.last_name = ""
             user.profile_photo = None
             user.expo_push_token = None
+            user.web_push_subscription = {}
             user.is_active = False
             user.save(update_fields=[
                 "username", "email", "phone_number", "first_name", "last_name",
-                "profile_photo", "expo_push_token", "is_active",
+                "profile_photo", "expo_push_token", "web_push_subscription", "is_active",
             ])
             artist_profile = getattr(user, "artist_profile", None)
             if artist_profile:

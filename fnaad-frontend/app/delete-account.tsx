@@ -24,8 +24,8 @@ export default function DeleteAccountScreen() {
       await deleteAccount();
       await logout();
     } catch (error: any) {
-      const detail = error?.response?.data?.detail;
-      setErrorMessage(typeof detail === "string" ? detail : "The account could not be deleted. Please try again.");
+      const detail = error?.response?.data?.detail || error?.response?.data?.error;
+      setErrorMessage(typeof detail === "string" ? detail : error?.message || "The account could not be deleted. Please try again.");
       setDeleting(false);
     }
   };
