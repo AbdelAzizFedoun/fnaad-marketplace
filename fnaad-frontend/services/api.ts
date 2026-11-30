@@ -9,13 +9,20 @@ const normalizeApiBaseUrl = (raw?: string) => {
   if (!sanitized) {
     return "https://api-production-167a1dfd.up.railway.app/api";
   }
+  // A packaged app must never try to call a developer's private LAN address.
+  // Older APKs may still contain the local .env value, so fall back to the
+  // production API at runtime when that happens.
+  if (/^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(sanitized)) {
+    return "https://api-production-167a1dfd.up.railway.app/api";
+  }
   return sanitized.endsWith("/api") ? sanitized : `${sanitized}/api`;
 };
 
 const BASE_URL = normalizeApiBaseUrl(process.env.EXPO_PUBLIC_API_BASE_URL);
-const API_ORIGIN = (
-  process.env.EXPO_PUBLIC_API_ORIGIN || BASE_URL.replace(/\/api\/?$/, "")
-).trim().replace(/\/+$/, "");
+const configuredApiOrigin = (process.env.EXPO_PUBLIC_API_ORIGIN || "").trim().replace(/\/+$/, "");
+const API_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(configuredApiOrigin)
+  ? BASE_URL.replace(/\/api\/?$/, "")
+  : (configuredApiOrigin || BASE_URL.replace(/\/api\/?$/, ""));
 
 export const getPublicProductUrl = (slug: string) =>
   `${API_ORIGIN}/api/catalog/art/${encodeURIComponent(slug)}/`;
