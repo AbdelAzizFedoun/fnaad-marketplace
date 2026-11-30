@@ -30,6 +30,14 @@ try:
         TokenRefreshView,
         TokenBlacklistView,
     )
+    from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+    from rest_framework import serializers as drf_serializers
+    class FnaadTokenSerializer(TokenObtainPairSerializer):
+        def validate(self, attrs):
+            data = super().validate(attrs)
+            if self.user.is_paused:
+                raise drf_serializers.ValidationError("This account is paused. Reactivate it before signing in.")
+            return data
 except Exception:
     # Fallback stubs if djangorestframework-simplejwt is not available.
     from django.http import HttpResponseServerError
@@ -58,6 +66,9 @@ try:
 except Exception:
     ThrottledTokenObtainPairView = TokenObtainPairView
 
+class FnaadTokenView(ThrottledTokenObtainPairView):
+    serializer_class = FnaadTokenSerializer
+
 urlpatterns = [
     path("", api_root, name="api-root"),
     path("favicon.ico", favicon, name="favicon"),
@@ -66,7 +77,7 @@ urlpatterns = [
     path("api/accounts/", include("accounts.urls")),
     path("api/catalog/", include("catalog.urls")),
     path("api/subscriptions/", include("subscriptions.urls")),
-    path("api/token/", ThrottledTokenObtainPairView.as_view(), name="token_obtain_pair"),
+    path("api/token/", FnaadTokenView.as_view(), name="token_obtain_pair"),
     path("api/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
     path("api/token/blacklist/", TokenBlacklistView.as_view(), name="token_blacklist"),
     path("api/orders/", include("orders.urls")),
@@ -80,7 +91,7 @@ urlpatterns = [
     # Fallback routes without /api/ prefix
     path("accounts/", include("accounts.urls")),
     path("catalog/", include("catalog.urls")),
-    path("token/", ThrottledTokenObtainPairView.as_view()),
+    path("token/", FnaadTokenView.as_view()),
     path("token/refresh/", TokenRefreshView.as_view()),
     path("token/blacklist/", TokenBlacklistView.as_view()),
     path("orders/", include("orders.urls")),

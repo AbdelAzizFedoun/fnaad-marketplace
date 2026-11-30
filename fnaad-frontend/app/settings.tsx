@@ -9,7 +9,7 @@ import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
 import { useTheme } from "../context/ThemeContext";
 import { useResponsiveLayout } from "../hooks/useResponsiveLayout";
-import { changePassword, resolveMediaUrl, updateProfile } from "../services/api";
+import { changePassword, pauseAccount, resolveMediaUrl, updateProfile } from "../services/api";
 import { LANGUAGES, LanguageCode } from "../i18n/translations";
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
@@ -82,6 +82,7 @@ export default function SettingsScreen() {
     catch (error: any) { Alert.alert("Could not change password", error?.response?.data?.old_password?.[0] || "Please check your current password."); }
     finally { setSavingPassword(false); }
   };
+  const pauseMyAccount = () => Alert.alert("Pause account?", "Your profile and public content will be hidden. You can reactivate your account later.", [{ text: "Cancel", style: "cancel" }, { text: "Pause account", style: "destructive", onPress: async () => { try { await pauseAccount(true); await logout(); } catch { Alert.alert("Could not pause account", "Please try again."); } } }]);
 
   return <View style={pageStyles.container}>
     <ScreenHeader title={t("settingsTitle")} />
@@ -125,6 +126,7 @@ export default function SettingsScreen() {
 
       <Text style={[pageStyles.sectionTitle, { color: colors.text }]}>{t("supportAndLegal") || "Support and legal"}</Text>
       <LinkRow icon="document-text-outline" label={t("terms")} onPress={() => router.push("/terms")} colors={colors} />
+      <LinkRow icon="pause-circle-outline" label="Pause my account" detail="Temporarily hide your profile and content" onPress={pauseMyAccount} colors={colors} />
       <LinkRow icon="trash-outline" label="Delete my account" detail="Permanently delete your account and data" onPress={() => router.push("/delete-account")} colors={colors} danger />
       <LinkRow icon="log-out-outline" label={t("logout")} detail={t("signInAgain") || "You can sign in again at any time"} onPress={() => void logout()} colors={colors} danger />
     </ScrollView>

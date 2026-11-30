@@ -54,6 +54,7 @@ class User(AbstractUser):
     last_seen = models.DateTimeField(null=True, blank=True)
     expo_push_token = models.CharField(max_length=255, blank=True, null=True)
     web_push_subscription = models.JSONField(default=dict, blank=True)
+    is_paused = models.BooleanField(default=False)
 
     objects = UserManager()
 

@@ -116,6 +116,14 @@ class DeleteAccountView(APIView):
                 )
         return Response({"detail": "Account deleted successfully."}, status=status.HTTP_200_OK)
 
+class PauseAccountView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    def post(self, request):
+        paused = bool(request.data.get("paused", True))
+        request.user.is_paused = paused
+        request.user.save(update_fields=["is_paused"])
+        return Response({"paused": paused})
+
 
 class NotificationListView(generics.ListAPIView):
     serializer_class = NotificationSerializer

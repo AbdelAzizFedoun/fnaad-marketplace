@@ -196,6 +196,7 @@ export const logoutUser = async () => {
 };
 
 export const deleteAccount = () => api.delete("/accounts/delete-account/");
+export const pauseAccount = (paused = true) => api.post("/accounts/pause-account/", { paused });
 
 export const getStoredToken = () => storage.getItem(ACCESS_KEY);
 
