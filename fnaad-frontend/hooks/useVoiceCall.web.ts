@@ -6,6 +6,13 @@ import {
 
 type CallPhase = "idle" | "incoming" | "outgoing" | "connecting" | "connected" | "ended" | "error";
 const ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
+const CALL_AUDIO_CONSTRAINTS: MediaTrackConstraints = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+  channelCount: 1,
+  sampleRate: 48000,
+};
 
 export function useVoiceCall(conversationId: number, currentUserId?: number) {
   const [call, setCall] = useState<VoiceCall | null>(null);
@@ -35,7 +42,7 @@ export function useVoiceCall(conversationId: number, currentUserId?: number) {
 
   const createPeer = useCallback(async (active: VoiceCall, stream?: MediaStream) => {
     if (peerRef.current) return peerRef.current;
-    const local = stream || await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    const local = stream || await navigator.mediaDevices.getUserMedia({ audio: CALL_AUDIO_CONSTRAINTS, video: false });
     const peer = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     localStreamRef.current = local; peerRef.current = peer;
     local.getTracks().forEach((track) => peer.addTrack(track, local));
@@ -77,7 +84,7 @@ export function useVoiceCall(conversationId: number, currentUserId?: number) {
     if (callRef.current || !conversationId) return;
     setError(""); let stream: MediaStream | null = null;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: CALL_AUDIO_CONSTRAINTS, video: false });
       const active = (await startVoiceCall(conversationId)).data; callRef.current = active; setCall(active); setPhase("outgoing");
       handledCallId.current = active.id; lastSignalId.current = 0;
       const peer = await createPeer(active, stream); stream = null;
