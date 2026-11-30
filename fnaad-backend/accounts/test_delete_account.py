@@ -16,11 +16,13 @@ class DeleteAccountViewTests(APITestCase):
         )
         self.client.force_authenticate(self.user)
 
-    def test_delete_removes_account(self):
+    def test_delete_anonymizes_account(self):
         response = self.client.delete("/api/accounts/delete-account/")
 
         self.assertEqual(response.status_code, 200)
-        self.assertFalse(User.objects.filter(pk=self.user.pk).exists())
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.is_active)
+        self.assertTrue(self.user.username.startswith("deleted_"))
 
     def test_protected_account_is_anonymized(self):
         with patch.object(

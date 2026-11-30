@@ -96,38 +96,24 @@ class DeleteAccountView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def delete(self, request, *args, **kwargs):
-        # Related account data uses Django's cascade rules where appropriate.
+        # Anonymize instead of cascading through every historical message,
+        # order, payment, and media relation. This makes deletion reliable
+        # even when a user owns protected order records.
         user = request.user
-        try:
-            with transaction.atomic():
-                user.delete()
-        except (ProtectedError, IntegrityError):
-            # Preserve order history, but remove the person's identifying data
-            # and prevent any future login or public profile access.
-            tombstone = uuid.uuid4().hex[:16]
-            user.username = f"deleted_{tombstone}"
-            user.email = f"deleted_{tombstone}@deleted.invalid"
-            user.phone_number = f"deleted_{tombstone}"
-            user.first_name = ""
-            user.last_name = ""
-            user.profile_photo = None
-            user.expo_push_token = None
-            user.web_push_subscription = {}
-            user.is_active = False
-            user.save(update_fields=[
-                "username", "email", "phone_number", "first_name", "last_name",
-                "profile_photo", "expo_push_token", "web_push_subscription", "is_active",
-            ])
-            # A customer has no reverse OneToOne artist profile; accessing
-            # user.artist_profile directly raises DoesNotExist instead of
-            # returning the fallback value. Query safely during anonymization.
-            artist_profile = ArtistProfile.objects.filter(user=user).first()
+        tombstone = uuid.uuid4().hex[:16]
+        with transaction.atomic():
+            User.objects.filter(pk=user.pk).update(
+                username=f"deleted_{tombstone}",
+                email=f"deleted_{tombstone}@deleted.invalid",
+                phone_number=f"deleted_{tombstone}",
+                first_name="", last_name="", profile_photo=None,
+                expo_push_token=None, web_push_subscription={}, is_active=False,
+            )
+            artist_profile = ArtistProfile.objects.filter(user_id=user.pk).first()
             if artist_profile:
-                artist_profile.brand_name = "Deleted artist"
-                artist_profile.bio = ""
-                artist_profile.avatar = None
-                artist_profile.is_suspended = True
-                artist_profile.save(update_fields=["brand_name", "bio", "avatar", "is_suspended"])
+                ArtistProfile.objects.filter(pk=artist_profile.pk).update(
+                    brand_name="Deleted artist", bio="", avatar=None, is_suspended=True,
+                )
         return Response({"detail": "Account deleted successfully."}, status=status.HTTP_200_OK)
 
 
