@@ -118,7 +118,10 @@ class DeleteAccountView(APIView):
                 "username", "email", "phone_number", "first_name", "last_name",
                 "profile_photo", "expo_push_token", "web_push_subscription", "is_active",
             ])
-            artist_profile = getattr(user, "artist_profile", None)
+            # A customer has no reverse OneToOne artist profile; accessing
+            # user.artist_profile directly raises DoesNotExist instead of
+            # returning the fallback value. Query safely during anonymization.
+            artist_profile = ArtistProfile.objects.filter(user=user).first()
             if artist_profile:
                 artist_profile.brand_name = "Deleted artist"
                 artist_profile.bio = ""
