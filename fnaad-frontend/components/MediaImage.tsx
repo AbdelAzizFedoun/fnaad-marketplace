@@ -42,12 +42,15 @@ export default function MediaImage({ source, ...props }: ImageProps) {
 
   const needsProxy = isNgrok || isLocalHttp;
   const [loadedImage, setLoadedImage] = useState<LoadedImage | null>(null);
+  const [proxyFailed, setProxyFailed] = useState(false);
 
   useEffect(() => {
     if (!needsProxy || !sourceUri) return;
 
+    setProxyFailed(false);
     const controller = new AbortController();
     let objectUrl: string | undefined;
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
 
     const fetchImage = async () => {
       try {
@@ -59,11 +62,13 @@ export default function MediaImage({ source, ...props }: ImageProps) {
           // Local LAN URL — plain fetch, no special headers required.
           const res = await fetch(sourceUri, { signal: controller.signal });
           if (!res.ok) {
+            setProxyFailed(true);
             console.warn(`[MediaImage] Local fetch failed (${res.status}): ${sourceUri}`);
             return;
           }
           const contentType = res.headers.get("content-type") || "";
           if (!contentType.startsWith("image/")) {
+            setProxyFailed(true);
             console.warn(`[MediaImage] Expected image, got "${contentType}" for: ${sourceUri}`);
             return;
           }
@@ -72,6 +77,7 @@ export default function MediaImage({ source, ...props }: ImageProps) {
 
         if (controller.signal.aborted) return;
         if (!blob) {
+          setProxyFailed(true);
           setLoadedImage(null);
           return;
         }
@@ -79,7 +85,11 @@ export default function MediaImage({ source, ...props }: ImageProps) {
         objectUrl = URL.createObjectURL(blob);
         setLoadedImage({ sourceUri, objectUrl });
       } catch (err: unknown) {
-        if (err instanceof Error && err.name === "AbortError") return;
+        if (err instanceof Error && err.name === "AbortError") {
+          setProxyFailed(true);
+          return;
+        }
+        setProxyFailed(true);
         console.warn(`[MediaImage] fetch error for ${sourceUri}:`, err);
       }
     };
@@ -88,13 +98,17 @@ export default function MediaImage({ source, ...props }: ImageProps) {
 
     return () => {
       controller.abort();
+      clearTimeout(timeoutId);
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [needsProxy, sourceUri, isNgrok]);
 
   if (needsProxy && sourceUri) {
-    // Still loading — render nothing so there's no broken-image flash.
-    if (loadedImage?.sourceUri !== sourceUri) return null;
+    // Fall back to the original URI after a failed/slow proxy fetch instead
+    // of leaving a permanent loading spinner. The native/web image component
+    // can still load it when the server permits direct media access.
+    if (proxyFailed) return <NativeImage {...props} source={source} />;
+    if (loadedImage?.sourceUri !== sourceUri) return <NativeImage {...props} source={source} />;
 
     const webSource =
       typeof source === "object" && source !== null && !Array.isArray(source)

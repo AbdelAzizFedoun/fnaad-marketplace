@@ -75,6 +75,7 @@ export const api = axios.create({
 
 let isRefreshing = false;
 let refreshQueue: ((token: string | null) => void)[] = [];
+let consecutiveNetworkFailures = 0;
 type AuthRequestConfig = InternalAxiosRequestConfig & {
   _retry?: boolean;
   skipAuth?: boolean;
@@ -97,7 +98,8 @@ api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
 });
 
 api.interceptors.response.use(
-  (response: AxiosResponse) => {
+    (response: AxiosResponse) => {
+    consecutiveNetworkFailures = 0;
     emitNetworkStatus(true);
     return response;
   },
@@ -108,7 +110,11 @@ api.interceptors.response.use(
       error.code === "ECONNABORTED" ||
       error.message?.toLowerCase().includes("network")
     ) {
-      emitNetworkStatus(false);
+      // A single slow endpoint must not put the whole app into offline mode.
+      // Require two consecutive transport failures; browser online/offline
+      // events still update the state immediately when the device is offline.
+      consecutiveNetworkFailures += 1;
+      if (consecutiveNetworkFailures >= 2) emitNetworkStatus(false);
     }
     const originalRequest = error.config as AuthRequestConfig | undefined;
 

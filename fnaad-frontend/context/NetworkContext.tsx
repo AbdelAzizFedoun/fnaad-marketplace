@@ -58,7 +58,9 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
       return false;
     }
     try {
-      await api.get("/catalog/categories/", { timeout: 5000, skipAuth: true } as any);
+      // Use the lightweight API health route for connectivity checks. A
+      // catalogue endpoint can be slow even while the network is healthy.
+      await api.get("/", { timeout: 5000, skipAuth: true } as any);
       setIsOnline(true);
       emitNetworkStatus(true);
       return true;
