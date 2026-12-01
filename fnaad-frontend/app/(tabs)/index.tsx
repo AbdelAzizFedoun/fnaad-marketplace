@@ -262,7 +262,10 @@ export default function GalleryScreen() {
   useFocusEffect(
     useCallback(() => {
       let isActive = true;
-      api.get("/catalog/stories/?page_size=100")
+      // Stories are only available for the last 24 hours. Load one normal
+      // page instead of requesting the API maximum (100), which can produce
+      // a large image/video metadata response on slower connections.
+      api.get("/catalog/stories/?page_size=20")
         .then((response) => {
           if (isActive) setStories(unwrapList<ArtistStory>(response.data));
         })
