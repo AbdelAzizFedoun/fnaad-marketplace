@@ -262,10 +262,10 @@ export default function GalleryScreen() {
   useFocusEffect(
     useCallback(() => {
       let isActive = true;
-      // Stories are only available for the last 24 hours. Load one normal
-      // page instead of requesting the API maximum (100), which can produce
-      // a large image/video metadata response on slower connections.
-      api.get("/catalog/stories/?page_size=20")
+      // Stories are only available for the last 24 hours. Keep the initial
+      // home-screen request small and fail fast so a slow stories endpoint
+      // cannot hold the rest of the page for the global 45-second timeout.
+      api.get("/catalog/stories/?page_size=10", { timeout: 15000 })
         .then((response) => {
           if (isActive) setStories(unwrapList<ArtistStory>(response.data));
         })
