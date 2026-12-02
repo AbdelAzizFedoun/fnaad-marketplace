@@ -48,11 +48,26 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # SECURITY WARNING: keep the secret key used in production secret!
 # Set SECRET_KEY in the environment for production; the fallback is
-# dev-only and must never ship.
-SECRET_KEY = os.getenv(
-    "SECRET_KEY",
-    "django-insecure-ojoyg-7rfj0qh=dz9x9e)_4y1@zs^#_vc9g(2ky3t2hnf%_4g%",
-)
+# allowed only for explicitly non-production configurations.
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+FNAAD_ENV = os.getenv("FNAAD_ENV", "").strip().lower()
+DEV_SECRET_KEY = "django-insecure-ojoyg-7rfj0qh=dz9x9e)_4y1@zs^#_vc9g(2ky3t2hnf%_4g%"
+configured_secret_key = os.getenv("SECRET_KEY", "").strip()
+production_config = FNAAD_ENV == "production" or (FNAAD_ENV == "" and bool(DATABASE_URL))
+known_development_keys = {
+    DEV_SECRET_KEY,
+    "change-me",
+    "replace-me",
+    "your-secret-key",
+}
+if production_config:
+    if not configured_secret_key or configured_secret_key in known_development_keys:
+        raise ImproperlyConfigured(
+            "SECRET_KEY must be explicitly configured for production."
+        )
+    SECRET_KEY = configured_secret_key
+else:
+    SECRET_KEY = configured_secret_key or DEV_SECRET_KEY
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.getenv("DEBUG", "false").lower() in {"1", "true", "yes"}
@@ -132,42 +147,129 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # (see .env.example). No code change is needed to switch engines.
 
 import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
 
-DATABASE_URL = os.getenv("DATABASE_URL")
-DB_ENGINE = os.getenv("DB_ENGINE", "django.db.backends.sqlite3")
+DB_ENGINE = os.getenv("DB_ENGINE", "").strip()
+LOCAL_SQLITE = os.getenv("LOCAL_SQLITE", "").strip().lower() in {"1", "true", "yes"}
 
-if DATABASE_URL:
-    db_config = dj_database_url.parse(
+if FNAAD_ENV not in {"", "local", "production", "sqlite"}:
+    raise ImproperlyConfigured(
+        "FNAAD_ENV must be one of: local, production, or sqlite."
+    )
+
+
+def _database_from_url():
+    if not DATABASE_URL:
+        raise ImproperlyConfigured(
+            "DATABASE_URL is required for production database configuration."
+        )
+    return dj_database_url.parse(
         DATABASE_URL,
         conn_max_age=60,
         ssl_require=True,
     )
-    engine = db_config.get("ENGINE") or db_config.get("ENGINE", "")
-    if engine:
-        DB_ENGINE = engine
-    DATABASES = {"default": db_config}
+
+
+if FNAAD_ENV == "local":
+    if DATABASE_URL:
+        raise ImproperlyConfigured("DATABASE_URL must not be set when FNAAD_ENV=local.")
+    expected_local_values = {
+        "DB_ENGINE": "django.db.backends.postgresql",
+        "DB_NAME": "fnaad_local",
+        "DB_HOST": "127.0.0.1",
+        "DB_PORT": "55432",
+        "DB_SSLMODE": "verify-full",
+    }
+    actual_local_values = {
+        "DB_ENGINE": DB_ENGINE,
+        "DB_NAME": os.getenv("DB_NAME", "").strip(),
+        "DB_HOST": os.getenv("DB_HOST", "").strip(),
+        "DB_PORT": os.getenv("DB_PORT", "").strip(),
+        "DB_SSLMODE": os.getenv("DB_SSLMODE", "verify-full").strip().lower(),
+    }
+    invalid_local_vars = [
+        name
+        for name, expected in expected_local_values.items()
+        if actual_local_values[name] != expected
+    ]
+    if invalid_local_vars:
+        raise ImproperlyConfigured(
+            "FNAAD_ENV=local requires approved values for: "
+            + ", ".join(invalid_local_vars)
+        )
+    if LOCAL_SQLITE:
+        raise ImproperlyConfigured(
+            "FNAAD_ENV=local forbids SQLite; set LOCAL_SQLITE=false."
+        )
+
+    local_db_vars = {
+        "DB_NAME": os.getenv("DB_NAME", "").strip(),
+        "DB_USER": os.getenv("DB_USER", "").strip(),
+        "DB_PASSWORD": os.getenv("DB_PASSWORD", ""),
+        "DB_HOST": os.getenv("DB_HOST", "").strip(),
+        "DB_PORT": os.getenv("DB_PORT", "").strip(),
+        "DB_SSLROOTCERT": os.getenv("DB_SSLROOTCERT", "").strip(),
+    }
+    missing_local_db_vars = [name for name, value in local_db_vars.items() if not value]
+    if missing_local_db_vars:
+        raise ImproperlyConfigured(
+            "FNAAD_ENV=local requires: " + ", ".join(missing_local_db_vars)
+        )
+    certificate_path = Path(local_db_vars["DB_SSLROOTCERT"])
+    if not certificate_path.is_file():
+        raise ImproperlyConfigured(
+            "DB_SSLROOTCERT must point to an existing certificate file."
+        )
+    try:
+        with certificate_path.open("rb") as certificate_file:
+            certificate_file.read(1)
+    except OSError as exc:
+        raise ImproperlyConfigured(
+            "DB_SSLROOTCERT must be readable by the application process."
+        ) from exc
+    local_sslmode = actual_local_values["DB_SSLMODE"]
+    if local_sslmode != expected_local_values["DB_SSLMODE"]:
+        raise ImproperlyConfigured(
+            "FNAAD_ENV=local requires DB_SSLMODE=verify-full."
+        )
+
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": local_db_vars["DB_NAME"],
+            "USER": local_db_vars["DB_USER"],
+            "PASSWORD": local_db_vars["DB_PASSWORD"],
+            "HOST": local_db_vars["DB_HOST"],
+            "PORT": local_db_vars["DB_PORT"],
+            "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
+            "OPTIONS": {
+                "sslmode": local_sslmode,
+                "sslrootcert": local_db_vars["DB_SSLROOTCERT"],
+            },
+        }
+    }
+elif FNAAD_ENV == "sqlite":
+    if DATABASE_URL or not LOCAL_SQLITE:
+        raise ImproperlyConfigured(
+            "FNAAD_ENV=sqlite requires LOCAL_SQLITE=true and forbids DATABASE_URL."
+        )
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": os.getenv("DB_NAME", str(BASE_DIR / "db.sqlite3")),
+        }
+    }
 else:
-    if DB_ENGINE == "django.db.backends.postgresql":
-        DATABASES = {
-            "default": {
-                "ENGINE": DB_ENGINE,
-                "NAME": os.getenv("DB_NAME", "fnaad"),
-                "USER": os.getenv("DB_USER", "fnaad"),
-                "PASSWORD": os.getenv("DB_PASSWORD", ""),
-                "HOST": os.getenv("DB_HOST", "localhost"),
-                "PORT": os.getenv("DB_PORT", "5432"),
-                "CONN_MAX_AGE": int(
-                    os.getenv("DB_CONN_MAX_AGE", "60")
-                ),
-            }
-        }
+    # Railway compatibility: when FNAAD_ENV is absent, DATABASE_URL remains
+    # the production selector. Missing configuration fails closed.
+    if DATABASE_URL:
+        db_config = _database_from_url()
+        DB_ENGINE = db_config.get("ENGINE", "") or DB_ENGINE
+        DATABASES = {"default": db_config}
     else:
-        DATABASES = {
-            "default": {
-                "ENGINE": DB_ENGINE,
-                "NAME": os.getenv("DB_NAME", str(BASE_DIR / "db.sqlite3")),
-            }
-        }
+        raise ImproperlyConfigured(
+            "Set FNAAD_ENV=local, FNAAD_ENV=sqlite, or provide DATABASE_URL."
+        )
 
 
 # Password validation
