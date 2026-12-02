@@ -187,10 +187,6 @@ class ProductImage(models.Model):
 
     class Meta:
         ordering = ["order"]
-        indexes = [
-            models.Index(fields=["image_file_sha256"]),
-            models.Index(fields=["image_phash"]),
-        ]
 
     def __str__(self):
         return f"Image #{self.order} — {self.product.title}"

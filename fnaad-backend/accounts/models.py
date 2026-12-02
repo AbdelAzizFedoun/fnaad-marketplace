@@ -145,6 +145,10 @@ class ArtistStudioPhoto(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["-created_at", "-id"], name="studio_photo_recent_idx"),
+            models.Index(fields=["artist", "-created_at"], name="studio_photo_artist_idx"),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=(
