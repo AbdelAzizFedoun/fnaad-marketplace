@@ -20,7 +20,7 @@ from social.models import Comment
 from social.models import Comment, Like
 from .serializers import ProductSerializer, ProductImageSerializer, ConversationSerializer, MessageSerializer, FavoriteSerializer, ProductCommentSerializer, ReviewSerializer, CommissionRequestSerializer, CommissionResponseSerializer, CustomerProfileSerializer, SiteSettingsSerializer, AdminArtistSerializer, ArtistPublicSerializer, ArtistPrivateSerializer
 from .models import Product
-from django.db.models import Avg, Count, Exists, OuterRef
+from django.db.models import Avg, Count, Exists, OuterRef, Subquery
 from django.db.models.functions import Coalesce
 
 from billing.models import Subscription
@@ -1487,6 +1487,12 @@ class ArtistStoryListView(generics.ListAPIView):
     pagination_class = StandardResultsPagination
 
     def get_queryset(self):
+        like_counts = ArtistStudioStoryLike.objects.filter(
+            story_id=OuterRef("pk")
+        ).values("story_id").annotate(total=Count("id")).values("total")
+        comment_counts = ArtistStudioStoryComment.objects.filter(
+            story_id=OuterRef("pk")
+        ).values("story_id").annotate(total=Count("id")).values("total")
         queryset = ArtistStudioPhoto.objects.filter(
             artist__user__is_active=True,
             artist__is_suspended=False,
@@ -1494,8 +1500,10 @@ class ArtistStoryListView(generics.ListAPIView):
         ).exclude(
             models.Q(image="") & models.Q(video="")
         ).select_related("artist").annotate(
-            like_count=Count("story_likes", distinct=True),
-            comments_count=Count("story_comments", distinct=True),
+            # Correlated counts avoid joining likes and comments together,
+            # which can multiply rows and make this home-screen endpoint slow.
+            like_count=Coalesce(Subquery(like_counts, output_field=models.IntegerField()), 0),
+            comments_count=Coalesce(Subquery(comment_counts, output_field=models.IntegerField()), 0),
         )
         if self.request.user.is_authenticated:
             queryset = queryset.annotate(

@@ -752,6 +752,73 @@ class ArtistStudioPhotoApiTests(APITestCase):
         self.assertEqual(story["media_type"], "image")
         self.assertEqual(response.data["count"], 1)
 
+    def test_public_stories_feed_returns_zero_interaction_counts(self):
+        story = self.artist.studio_photos.create(
+            image=self.make_photo_upload(),
+            caption="No interactions yet",
+        )
+
+        response = self.client.get(reverse("artist-stories"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(len(response.data["results"]), 1)
+        self.assertEqual(response.data["results"][0]["id"], story.id)
+        self.assertEqual(response.data["results"][0]["like_count"], 0)
+        self.assertEqual(response.data["results"][0]["comments_count"], 0)
+
+    def test_public_stories_feed_keeps_counts_independent_and_paginated(self):
+        older_story = self.artist.studio_photos.create(
+            image=self.make_photo_upload("older-story.png"),
+            caption="Older story",
+        )
+        newer_story = self.artist.studio_photos.create(
+            image=self.make_photo_upload("newer-story.png"),
+            caption="Newer story",
+        )
+        now = timezone.now()
+        ArtistStudioPhoto.objects.filter(pk=older_story.pk).update(
+            created_at=now - timedelta(hours=1)
+        )
+        ArtistStudioPhoto.objects.filter(pk=newer_story.pk).update(created_at=now)
+
+        ArtistStudioStoryLike.objects.create(story=older_story, user=self.customer)
+        ArtistStudioStoryLike.objects.create(story=older_story, user=self.artist_user)
+        ArtistStudioStoryComment.objects.create(
+            story=older_story,
+            customer=self.customer,
+            text="First comment",
+        )
+        ArtistStudioStoryComment.objects.create(
+            story=older_story,
+            customer=self.artist_user,
+            text="Second comment",
+        )
+        ArtistStudioStoryLike.objects.create(story=newer_story, user=self.customer)
+        ArtistStudioStoryComment.objects.create(
+            story=newer_story,
+            customer=self.customer,
+            text="Newer comment",
+        )
+
+        response = self.client.get(reverse("artist-stories") + "?page_size=1")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 2)
+        self.assertEqual(len(response.data["results"]), 1)
+        first_story = response.data["results"][0]
+        self.assertEqual(first_story["id"], newer_story.id)
+        self.assertEqual(first_story["like_count"], 1)
+        self.assertEqual(first_story["comments_count"], 1)
+
+        all_stories = self.client.get(reverse("artist-stories") + "?page_size=100")
+        counts_by_id = {
+            item["id"]: (item["like_count"], item["comments_count"])
+            for item in all_stories.data["results"]
+        }
+        self.assertEqual(counts_by_id[older_story.id], (2, 2))
+        self.assertEqual(counts_by_id[newer_story.id], (1, 1))
+
     def test_customer_can_like_and_comment_on_story_and_artist_is_notified(self):
         story = self.artist.studio_photos.create(
             image=self.make_photo_upload(),
