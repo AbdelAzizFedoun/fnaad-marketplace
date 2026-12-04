@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from "react";
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable, ScrollView, TextInput, Modal, RefreshControl, Image as NativeImage, Share } from "react-native";
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, Pressable, ScrollView, TextInput, Modal, RefreshControl, Image as NativeImage, Share, LayoutChangeEvent } from "react-native";
 import Image from "../../components/MediaImage";
 import type { DimensionValue } from "react-native";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
@@ -8,7 +8,6 @@ import { useAuth } from "../../context/AuthContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { useTheme } from "../../context/ThemeContext";
 import { useNetwork } from "../../context/NetworkContext";
-import OfflineBanner from "../../components/OfflineBanner";
 import { saveCatalogCache, getCatalogCache, saveFavoriteIdsCache, getFavoriteIdsCache } from "../../services/offlineCache";
 import LanguageSwitcher from "../../components/LanguageSwitcher";
 import { useResponsiveLayout } from "../../hooks/useResponsiveLayout";
@@ -149,6 +148,9 @@ export default function GalleryScreen() {
   const layout = useResponsiveLayout();
   const styles = createStyles(colors, layout, fonts);
   const productColumns = layout.productColumns;
+  const productsListRef = useRef<FlatList<Product>>(null);
+  const sectionOffsets = useRef<Record<string, number>>({});
+  const [activeHomeControl, setActiveHomeControl] = useState<string | null>(null);
 
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -199,6 +201,14 @@ export default function GalleryScreen() {
   const productsWithImages = newestProducts.filter((product) =>
     product.images?.some((image) => image.image)
   );
+  const featuredArtists = Array.from(
+    new Map(
+      newestProducts
+        .filter((product) => product.artist_id && product.artist_name)
+        .map((product) => [product.artist_id, product])
+    ).values()
+  ).slice(0, 4);
+  const supportedCategories = CATEGORIES.filter((category) => category.value);
   const activeSpotlights = spotlight.filter((item) => {
     if (!item.spotlight_expires_at) return true;
     const expiresAt = new Date(item.spotlight_expires_at).getTime();
@@ -212,29 +222,21 @@ export default function GalleryScreen() {
   const dailyDiscovery = discoveryPool.length
     ? discoveryPool[((dayNumber % discoveryPool.length) + discoveryPool.length) % discoveryPool.length]
     : null;
-  const isSpotlightDiscovery = dailyDiscovery
-    ? activeSpotlights.some((item) => item.id === dailyDiscovery.id)
-    : false;
   const discoveryImage = dailyDiscovery?.images?.find((image) => image.is_primary)
     || dailyDiscovery?.images?.[0];
-  const spotlightExpiry = isSpotlightDiscovery && dailyDiscovery?.spotlight_expires_at
-    ? new Date(dailyDiscovery.spotlight_expires_at).getTime()
-    : NaN;
-  const spotlightRemaining = Number.isFinite(spotlightExpiry)
-    ? Math.max(0, spotlightExpiry - countdownNow)
-    : 0;
-  const spotlightHours = Math.floor(spotlightRemaining / 3_600_000);
-  const spotlightMinutes = Math.floor((spotlightRemaining % 3_600_000) / 60_000);
-  const tomorrow = new Date(countdownNow);
-  tomorrow.setHours(24, 0, 0, 0);
-  const dailyRefreshRemaining = Math.max(0, tomorrow.getTime() - countdownNow);
-  const dailyRefreshHours = Math.floor(dailyRefreshRemaining / 3_600_000);
-  const dailyRefreshMinutes = Math.floor((dailyRefreshRemaining % 3_600_000) / 60_000);
-  const hasDiscoveryRating = Boolean(
-    dailyDiscovery?.review_count && dailyDiscovery.average_rating !== null
-  );
   const activeStoryGroup = storyArtists.find((artist) => artist.artistId === activeStoryArtistId);
   const activeStory = activeStoryGroup?.media[activeStoryIndex];
+
+  const scrollToSection = (section: string) => {
+    const offset = sectionOffsets.current[section];
+    productsListRef.current?.scrollToOffset({
+      offset: offset === undefined ? 0 : Math.max(0, offset - 8),
+      animated: true,
+    });
+  };
+  const recordSectionOffset = (section: string) => (event: LayoutChangeEvent) => {
+    sectionOffsets.current[section] = event.nativeEvent.layout.y;
+  };
 
   useEffect(() => {
     const cacheKey = "fnaad_spotlight_cache_v1";
@@ -561,10 +563,22 @@ export default function GalleryScreen() {
 
   return (
     <View style={styles.container}>
-      <OfflineBanner onRetry={onRefresh} />
       <View style={styles.page}>
-        {/* ── TOP NAVBAR: Profile/Login | FNAAD Art | Join & Language ── */}
         <View style={styles.headerRow}>
+          <Pressable
+            style={styles.brandLockup}
+            onPress={() => scrollToSection("home")}
+            accessibilityRole="button"
+            accessibilityLabel={t("navHome")}
+          >
+            <NativeImage source={require("../../assets/logo-icon.png")} style={styles.brandLogo} resizeMode="contain" />
+            <View style={styles.brandCopy}>
+              <Text style={styles.brandName}>FNAAD</Text>
+              <Text style={styles.brandSubtitle}>{t("galleryTagline")}</Text>
+            </View>
+          </Pressable>
+
+          <View style={styles.headerActions}>
           {loggedIn ? (
             <Pressable
               style={styles.profileButton}
@@ -585,28 +599,19 @@ export default function GalleryScreen() {
               onPress={() => router.push("/login")}
               style={styles.navLoginBtn}
               accessibilityRole="button"
-              accessibilityLabel="Log in"
+              accessibilityLabel={t("loginBtn")}
             >
               <Ionicons name="log-in-outline" size={16} color={colors.accent} style={{ marginRight: 4 }} />
               <Text style={styles.navLoginText}>{t("loginBtn")}</Text>
             </Pressable>
           )}
 
-          <View style={styles.brandLockup} accessibilityLabel="FNAAD Art Marketplace">
-            <NativeImage source={require("../../assets/logo-icon.png")} style={styles.brandLogo} resizeMode="contain" />
-            <View style={styles.brandCopy}>
-              <Text style={styles.brandName}>FNAAD</Text>
-              <Text style={styles.brandSubtitle}>{t("galleryTagline")}</Text>
-            </View>
-          </View>
-
-          <View style={styles.headerActions}>
             {!loggedIn && (
               <Pressable
                 onPress={() => router.push("/role-select")}
                 style={styles.becomeArtistPill}
                 accessibilityRole="button"
-                accessibilityLabel="Become an artist"
+                accessibilityLabel={t("homeJoinArtist")}
               >
                 <Ionicons name="color-palette-outline" size={14} color={colors.accentText} style={{ marginRight: 4 }} />
                 <Text style={styles.becomeArtistPillText}>{t("join") || "Join"}</Text>
@@ -616,8 +621,36 @@ export default function GalleryScreen() {
           </View>
         </View>
 
+        <View style={styles.headerNav}>
+          <View style={styles.headerNavContent}>
+            {[
+              { key: "navHome", section: "home" },
+              { key: "navDiscover", section: "artworks" },
+              { key: "navCategories", section: "categories" },
+              { key: "artistsNav", section: "artists" },
+              { key: "navAbout", section: "about" },
+            ].map((item) => (
+              <Pressable
+                key={item.key}
+                onPress={() => scrollToSection(item.section)}
+                onHoverIn={() => setActiveHomeControl(`nav-${item.key}`)}
+                onHoverOut={() => setActiveHomeControl(null)}
+                onFocus={() => setActiveHomeControl(`nav-${item.key}`)}
+                onBlur={() => setActiveHomeControl(null)}
+                style={({ pressed }) => [
+                  styles.headerNavItem,
+                  (pressed || activeHomeControl === `nav-${item.key}`) && styles.headerNavItemInteractive,
+                ]}
+                accessibilityRole="button"
+              >
+                <Text style={styles.headerNavText}>{t(item.key)}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+
         <View style={styles.searchRow}>
-          <View style={styles.searchWrap}>
+          <View style={styles.searchWrap} accessibilityLabel={t("searchPlaceholder")}>
             <Ionicons name="search-outline" size={18} color={colors.textMuted} style={styles.searchIcon} />
             <TextInput
               style={styles.searchInput}
@@ -634,32 +667,12 @@ export default function GalleryScreen() {
               </Pressable>
             )}
           </View>
-          <Pressable style={styles.filterButton} onPress={() => setFilterVisible(true)} accessibilityRole="button" accessibilityLabel="Open filters">
+          <Pressable style={styles.filterButton} onPress={() => setFilterVisible(true)} accessibilityRole="button" accessibilityLabel={t("filtersTitle")}>
             <Ionicons name="options-outline" size={20} color={colors.accent} />
             {activeFilterCount > 0 && <View style={styles.filterBadge}><Text style={styles.filterBadgeText}>{activeFilterCount}</Text></View>}
           </Pressable>
         </View>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.quickNavRail}
-          contentContainerStyle={styles.quickNavScroll}
-        >
-          {[
-            { label: t("discover"), onPress: () => { setSelectedCategory(""); setSelectedMood(""); } },
-            { label: t("artistsNav"), onPress: () => setSelectedSort("rating") },
-            ...(dailyDiscovery ? [{
-              label: t("dailyDiscoveryQuickNav"),
-              onPress: () => router.push(`/product/${dailyDiscovery.id}`),
-            }] : []),
-            { label: t("forMyHome"), onPress: () => setSelectedMood("home_decor") },
-          ].map((item) => (
-            <Pressable key={item.label} onPress={item.onPress} style={styles.quickNavItem}>
-              <Text style={styles.quickNavText}>{item.label}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
         <View style={styles.galleryStatus}>
           {activeSpotlights.length > 0
             ? <View style={styles.galleryStatusDot} />
@@ -901,6 +914,7 @@ export default function GalleryScreen() {
         ) : (
           <FlatList
             key={`products-${productColumns}`}
+            ref={productsListRef}
             data={products}
             numColumns={productColumns}
             keyExtractor={(item) => item.id.toString()}
@@ -911,35 +925,152 @@ export default function GalleryScreen() {
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
             ListHeaderComponent={
               <View style={styles.discoveryHeader}>
-                {/* ── Become an Artist Invitation Banner (for visitors) ── */}
-                {!loggedIn && (
-                  <View style={styles.artistInviteBanner}>
-                    <View style={styles.artistInviteLeft}>
-                      <View style={styles.artistInviteIconCircle}>
-                        <Ionicons name="color-palette" size={24} color={colors.accent} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.artistInviteTitle}>
-                          {t("joinAsArtistBannerTitle")}
-                        </Text>
-                        <Text style={styles.artistInviteSub}>
-                        {t("joinAsArtistBannerSub")}
-                        </Text>
-                      </View>
+                <View
+                  onLayout={recordSectionOffset("home")}
+                  style={[styles.welcomeHero, styles.editorialHero, layout.isPhone && styles.editorialHeroMobile]}
+                >
+                  <View style={[styles.heroContent, layout.isPhone && styles.heroContentMobile]}>
+                    <Text style={styles.heroEyebrow}>{t("discoverOriginalWork")}</Text>
+                    <Text style={styles.heroTitle}>{t("homeHeroTitle")}</Text>
+                    <Text style={styles.heroSubtitle}>{t("homeHeroDescription")}</Text>
+                    <View style={styles.heroActions}>
+                      <Pressable
+                        style={styles.heroButton}
+                        onPress={() => scrollToSection("artworks")}
+                        accessibilityRole="button"
+                      >
+                        <Text style={styles.heroButtonText}>{t("homeExplore")}</Text>
+                        <Ionicons name="arrow-forward" size={15} color={colors.accentText} />
+                      </Pressable>
+                      <Pressable
+                        style={styles.heroSecondaryButton}
+                        onPress={() => router.push("/role-select")}
+                        accessibilityRole="button"
+                      >
+                        <Text style={styles.heroSecondaryButtonText}>{t("homeJoinArtist")}</Text>
+                      </Pressable>
                     </View>
-                    <Pressable
-                      style={styles.artistInviteCta}
-                      onPress={() => router.push("/role-select")}
-                      accessibilityRole="button"
-                      accessibilityLabel="Join as an artist"
-                    >
-                      <Text style={styles.artistInviteCtaText}>
-                        {t("becomeArtist") || "Become an Artist"}
-                      </Text>
-                      <Ionicons name="arrow-forward" size={14} color={colors.accentText} style={{ marginLeft: 4 }} />
-                    </Pressable>
                   </View>
-                )}
+                  <Pressable
+                    onHoverIn={() => setActiveHomeControl("hero-artwork")}
+                    onHoverOut={() => setActiveHomeControl(null)}
+                    onFocus={() => setActiveHomeControl("hero-artwork")}
+                    onBlur={() => setActiveHomeControl(null)}
+                    style={({ pressed }) => [
+                      styles.heroArtwork,
+                      layout.isPhone && styles.heroArtworkMobile,
+                      (pressed || activeHomeControl === "hero-artwork") && styles.interactiveOutline,
+                    ]}
+                    onPress={() => dailyDiscovery && router.push(`/product/${dailyDiscovery.id}`)}
+                    disabled={!dailyDiscovery}
+                    accessibilityRole={dailyDiscovery ? "button" : undefined}
+                    accessibilityLabel={dailyDiscovery ? `${t("viewArtwork")}: ${dailyDiscovery.title}` : undefined}
+                  >
+                    {discoveryImage?.image ? (
+                      <Image
+                        source={{ uri: resolveMediaUrl(discoveryImage.image)! }}
+                        style={styles.heroArtworkImage}
+                        resizeMode="contain"
+                      />
+                    ) : (
+                      <View style={styles.heroImageFallback}>
+                        <Ionicons name="images-outline" size={36} color={colors.textMuted} />
+                      </View>
+                    )}
+                    {dailyDiscovery ? (
+                      <View style={styles.heroArtworkCaption}>
+                        <Text style={styles.heroArtworkTitle} numberOfLines={1}>{dailyDiscovery.title}</Text>
+                        <Text style={styles.heroArtworkArtist} numberOfLines={1}>
+                          {dailyDiscovery.artist_name}
+                          {dailyDiscovery.artist_region_display ? ` · ${dailyDiscovery.artist_region_display}` : ""}
+                        </Text>
+                        {dailyDiscovery.is_sold ? (
+                          <Text style={styles.heroArtworkAvailability}>{t("sold")}</Text>
+                        ) : dailyDiscovery.price_xaf != null ? (
+                          <Text style={styles.heroArtworkAvailability}>{`${formatPrice(dailyDiscovery.price_xaf)} XAF`}</Text>
+                        ) : null}
+                      </View>
+                    ) : null}
+                  </Pressable>
+                </View>
+
+                <View onLayout={recordSectionOffset("categories")} style={styles.homeSection}>
+                  <Text style={styles.sectionTitle}>{t("homeCategoriesTitle")}</Text>
+                  <View style={styles.homeCategoryGrid}>
+                    {supportedCategories.map((category) => (
+                      <Pressable
+                        key={category.value}
+                        onHoverIn={() => setActiveHomeControl(`category-${category.value}`)}
+                        onHoverOut={() => setActiveHomeControl(null)}
+                        onFocus={() => setActiveHomeControl(`category-${category.value}`)}
+                        onBlur={() => setActiveHomeControl(null)}
+                        style={({ pressed }) => [
+                          styles.homeCategoryChip,
+                          selectedCategory === category.value && styles.homeCategoryChipSelected,
+                          (pressed || activeHomeControl === `category-${category.value}`) && styles.interactiveOutline,
+                        ]}
+                        onPress={() => {
+                          setSelectedCategory(selectedCategory === category.value ? "" : category.value);
+                          setSelectedMood("");
+                          scrollToSection("artworks");
+                        }}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: selectedCategory === category.value }}
+                      >
+                        <Text style={[styles.homeCategoryText, selectedCategory === category.value && styles.homeCategoryTextSelected]}>
+                          {t(category.labelKey)}
+                        </Text>
+                        <Ionicons name="arrow-forward" size={13} color={selectedCategory === category.value ? colors.accentText : colors.accent} />
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+
+                <View onLayout={recordSectionOffset("artists")} style={styles.homeSection}>
+                  <Text style={styles.sectionTitle}>{t("homeArtistsTitle")}</Text>
+                  {loading && featuredArtists.length === 0 ? (
+                    <ActivityIndicator size="small" color={colors.accent} style={styles.artistLoading} />
+                  ) : featuredArtists.length > 0 ? (
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.featuredArtistRail}>
+                      {featuredArtists.map((artist) => (
+                        <Pressable
+                          key={artist.artist_id}
+                          onHoverIn={() => setActiveHomeControl(`artist-${artist.artist_id}`)}
+                          onHoverOut={() => setActiveHomeControl(null)}
+                          onFocus={() => setActiveHomeControl(`artist-${artist.artist_id}`)}
+                          onBlur={() => setActiveHomeControl(null)}
+                          style={({ pressed }) => [
+                            styles.featuredArtistCard,
+                            (pressed || activeHomeControl === `artist-${artist.artist_id}`) && styles.interactiveOutline,
+                          ]}
+                          onPress={() => router.push(`/artist/${artist.artist_id}`)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${t("meetArtist")}: ${artist.artist_name}`}
+                        >
+                          {artist.artist_avatar ? (
+                            <Image
+                              source={{ uri: resolveMediaUrl(artist.artist_avatar)! }}
+                              style={styles.featuredArtistAvatar}
+                            />
+                          ) : (
+                            <View style={[styles.featuredArtistAvatar, styles.featuredArtistAvatarFallback]}>
+                              <Text style={styles.featuredArtistInitial}>{artist.artist_name.slice(0, 1).toUpperCase()}</Text>
+                            </View>
+                          )}
+                          <Text style={styles.featuredArtistName} numberOfLines={1}>{artist.artist_name}</Text>
+                          {artist.artist_region_display ? (
+                            <Text style={styles.featuredArtistLocation} numberOfLines={1}>{artist.artist_region_display}</Text>
+                          ) : null}
+                        </Pressable>
+                      ))}
+                    </ScrollView>
+                  ) : (
+                    <Text style={styles.sectionEmptyText}>
+                      {apiError ? t("homeArtistsError") : t("homeArtistsEmpty")}
+                    </Text>
+                  )}
+                </View>
+
                 {!debouncedSearch && !selectedCategory && !selectedRegion && (
                   <View style={styles.storiesSection}>
                     <Text style={styles.sectionTitle}>{t("studioStoriesTitle")}</Text>
@@ -978,102 +1109,101 @@ export default function GalleryScreen() {
                     )}
                   </View>
                 )}
-                {!debouncedSearch && !selectedCategory && !selectedRegion && (() => {
-                  if (!dailyDiscovery) {
-                    return (
-                      <View style={[styles.welcomeHero, styles.spotlightHero, styles.heroEmpty]}>
-                        <View style={styles.heroContent}>
-                          <Text style={styles.heroEyebrow}>{t("dailyDiscoveryEyebrow")}</Text>
-                          <Text style={styles.heroTitle}>{t("dailyDiscoveryEmptyTitle")}</Text>
-                          <Text style={styles.heroSubtitle}>{t("dailyDiscoveryEmptySubtitle")}</Text>
-                          <Pressable style={styles.heroButton} onPress={() => router.push("/role-select")}>
-                            <Text style={styles.heroButtonText}>{t("becomeArtist")}</Text>
-                            <Ionicons name="arrow-forward" size={15} color={colors.accentText} />
-                          </Pressable>
+                {!debouncedSearch && !selectedCategory && !selectedRegion ? (
+                  <>
+                    <View style={styles.artistInviteBanner}>
+                      <View style={styles.artistInviteLeft}>
+                        <View style={styles.artistInviteIconCircle}>
+                          <Ionicons name="color-palette" size={24} color={colors.accent} />
+                        </View>
+                        <View style={styles.artistInviteCopy}>
+                          <Text style={styles.artistInviteTitle}>{t("joinAsArtistBannerTitle")}</Text>
+                          <Text style={styles.artistInviteSub}>{t("joinAsArtistBannerSub")}</Text>
                         </View>
                       </View>
-                    );
-                  }
-
-                  const artistAndRegion = [
-                    dailyDiscovery.artist_name || t("unknownArtist"),
-                    dailyDiscovery.artist_region_display,
-                  ].filter(Boolean).join(" · ");
-
-                  return (
-                    <View style={[styles.welcomeHero, styles.welcomeHeroSpotlight, styles.spotlightHero]}>
-                      <Image
-                        source={require("../../assets/logo-full-transparent.png")}
-                        style={styles.spotlightWatermark}
-                        resizeMode="contain"
-                      />
-                      {discoveryImage?.image ? (
-                        <Image
-                          source={{ uri: resolveMediaUrl(discoveryImage.image)! }}
-                          style={styles.heroSpotlightImage}
-                          resizeMode="cover"
-                        />
-                      ) : (
-                        <View style={styles.heroImageFallback}>
-                          <Ionicons name="image-outline" size={28} color={colors.textMuted} />
-                        </View>
-                      )}
-                      <View style={styles.heroContent}>
-                        <Text style={styles.heroEyebrow}>
-                          {isSpotlightDiscovery ? t("spotlightHeroEyebrow") : t("dailyGalleryPickEyebrow")}
-                        </Text>
-                        <Text style={styles.heroTitle} numberOfLines={2}>{dailyDiscovery.title}</Text>
-                        <Text style={styles.heroSubtitle} numberOfLines={1}>
-                          {t("byArtist")} {artistAndRegion}
-                        </Text>
-                        <View style={styles.heroRatingRow}>
-                          <Ionicons
-                            name={hasDiscoveryRating ? "star" : "star-outline"}
-                            size={12}
-                            color={hasDiscoveryRating ? "#F5A623" : colors.textMuted}
-                          />
-                          <Text style={styles.heroRatingText}>
-                            {hasDiscoveryRating
-                              ? `${dailyDiscovery.average_rating?.toFixed(1)} (${dailyDiscovery.review_count})`
-                              : t("beFirstToReview")}
-                          </Text>
-                        </View>
-                        {isSpotlightDiscovery && spotlightRemaining > 0 ? (
-                          <Text style={styles.spotlightCountdown}>
-                            {t("spotlightEndsIn", {
-                              hours: String(spotlightHours),
-                              minutes: String(spotlightMinutes),
-                            })}
-                          </Text>
-                        ) : !isSpotlightDiscovery && discoveryPool.length > 1 ? (
-                          <Text style={styles.spotlightCountdown}>
-                            {t("newDiscoveryIn", {
-                              hours: String(dailyRefreshHours),
-                              minutes: String(dailyRefreshMinutes),
-                            })}
-                          </Text>
-                        ) : null}
+                      <Pressable
+                        style={styles.artistInviteCta}
+                        onPress={() => router.push("/role-select")}
+                        accessibilityRole="button"
+                      >
+                        <Text style={styles.artistInviteCtaText}>{t("homeJoinArtist")}</Text>
+                        <Ionicons name="arrow-forward" size={14} color={colors.accentText} style={{ marginLeft: 4 }} />
+                      </Pressable>
+                    </View>
+                    <View onLayout={recordSectionOffset("about")} style={styles.aboutSection}>
+                      <Text style={styles.sectionTitle}>{t("navAbout")}</Text>
+                      <Text style={styles.aboutText}>{t("homeAboutDescription")}</Text>
+                    </View>
+                  </>
+                ) : null}
+                {!debouncedSearch ? (
+                  <>
+                    <Text style={styles.sectionTitle}>{t("findYourMood")}</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.moodRow}>
+                      {[
+                        { label: t("mood_african_heritage"), value: "african_heritage", icon: "earth-outline" },
+                        { label: t("mood_calm"), value: "calm", icon: "leaf-outline" },
+                        { label: t("mood_bold"), value: "bold", icon: "flash-outline" },
+                        { label: t("mood_home_decor"), value: "home_decor", icon: "home-outline" },
+                      ].map((mood) => (
                         <Pressable
-                          style={styles.heroButton}
-                          onPress={() => router.push(`/product/${dailyDiscovery.id}`)}
-                          accessibilityRole="button"
+                          key={mood.value}
+                          style={[styles.moodChip, selectedMood === mood.value && styles.moodChipSelected]}
+                          onPress={() => setSelectedMood(selectedMood === mood.value ? "" : mood.value)}
                         >
-                          <Text style={styles.heroButtonText}>{t("viewArtwork")}</Text>
-                          <Ionicons name="arrow-forward" size={15} color={colors.accentText} />
+                          <Ionicons name={mood.icon as any} size={16} color={colors.accent} />
+                          <Text style={styles.moodText}>{mood.label}</Text>
                         </Pressable>
-                        <Pressable
-                          style={styles.heroArtistLink}
-                          onPress={() => router.push(`/artist/${dailyDiscovery.artist_id}`)}
-                          accessibilityRole="button"
-                        >
-                          <Text style={styles.heroArtistLinkText}>{t("meetArtist")}</Text>
-                          <Ionicons name="arrow-forward" size={13} color={colors.accent} />
-                        </Pressable>
+                      ))}
+                    </ScrollView>
+                    <View style={styles.trustBanner}>
+                      <Ionicons name="shield-checkmark-outline" size={20} color={colors.accent} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.trustTitle}>{t("originalArtMaker")}</Text>
+                        <Text style={styles.trustText}>{t("passportAvailable")}</Text>
                       </View>
                     </View>
-                  );
-                })()}
-                {!debouncedSearch && <><Text style={styles.sectionTitle}>{t("findYourMood")}</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.moodRow}>{[{ label: t("mood_african_heritage"), value: "african_heritage", icon: "earth-outline" }, { label: t("mood_calm"), value: "calm", icon: "leaf-outline" }, { label: t("mood_bold"), value: "bold", icon: "flash-outline" }, { label: t("mood_home_decor"), value: "home_decor", icon: "home-outline" }].map((mood) => <Pressable key={mood.value} style={[styles.moodChip, selectedMood === mood.value && styles.moodChipSelected]} onPress={() => setSelectedMood(selectedMood === mood.value ? "" : mood.value)}><Ionicons name={mood.icon as any} size={16} color={colors.accent} /><Text style={styles.moodText}>{mood.label}</Text></Pressable>)}</ScrollView><View style={styles.trustBanner}><Ionicons name="shield-checkmark-outline" size={20} color={colors.accent} /><View style={{ flex: 1 }}><Text style={styles.trustTitle}>{t("originalArtMaker")}</Text><Text style={styles.trustText}>{t("passportAvailable")}</Text></View></View><Pressable style={styles.commissionCta} onPress={() => router.push(loggedIn ? "/request-commission" : "/login")}><Ionicons name="create-outline" size={20} color={colors.accentText} /><View style={{ flex: 1 }}><Text style={styles.commissionCtaTitle}>{t("requestCommissionTitle") || "Request a custom artwork"}</Text><Text style={styles.commissionCtaText}>Describe what you want and let artists respond.</Text></View><Ionicons name="arrow-forward" size={17} color={colors.accentText} /></Pressable></>}
+                    <Pressable style={styles.commissionCta} onPress={() => router.push(loggedIn ? "/request-commission" : "/login")}>
+                      <Ionicons name="create-outline" size={20} color={colors.accentText} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.commissionCtaTitle}>{t("requestCommissionTitle")}</Text>
+                        <Text style={styles.commissionCtaText}>{t("requestCommissionSubtitle")}</Text>
+                      </View>
+                      <Ionicons name="arrow-forward" size={17} color={colors.accentText} />
+                    </Pressable>
+                  </>
+                ) : null}
+                <View onLayout={recordSectionOffset("artworks")} style={styles.artworksHeading}>
+                  <View>
+                    <Text style={styles.sectionTitle}>{t("homeArtworksTitle")}</Text>
+                    <Text style={styles.artworksSubtitle}>{t("homeArtworksSubtitle")}</Text>
+                  </View>
+                </View>
+              </View>
+            }
+            ListFooterComponent={
+              <View style={styles.footer}>
+                <View style={styles.footerBrand}>
+                  <NativeImage source={require("../../assets/logo-icon.png")} style={styles.footerLogo} resizeMode="contain" />
+                  <Text style={styles.footerBrandName}>FNAAD</Text>
+                </View>
+                <View style={styles.footerLinks}>
+                  <Pressable onPress={() => scrollToSection("about")} style={styles.footerLink} accessibilityRole="button">
+                    <Text style={styles.footerLinkText}>{t("footerAbout")}</Text>
+                  </Pressable>
+                  <Pressable onPress={() => router.push("/support")} style={styles.footerLink} accessibilityRole="button">
+                    <Text style={styles.footerLinkText}>{t("footerContact")}</Text>
+                  </Pressable>
+                  <Pressable onPress={() => router.push("/support")} style={styles.footerLink} accessibilityRole="button">
+                    <Text style={styles.footerLinkText}>{t("footerHelp")}</Text>
+                  </Pressable>
+                  <Pressable onPress={() => router.push("/terms")} style={styles.footerLink} accessibilityRole="button">
+                    <Text style={styles.footerLinkText}>{t("footerTerms")}</Text>
+                  </Pressable>
+                  <Pressable onPress={() => router.push("/privacy")} style={styles.footerLink} accessibilityRole="button">
+                    <Text style={styles.footerLinkText}>{t("footerPrivacy")}</Text>
+                  </Pressable>
+                </View>
               </View>
             }
             /*
@@ -1086,10 +1216,10 @@ export default function GalleryScreen() {
                   <View style={styles.emptyWrap}>
                     <Ionicons name="cloud-offline-outline" size={48} color={colors.accent} />
                     <Text style={[styles.emptyTitle, { color: colors.text, fontWeight: "700", fontSize: 16, marginTop: 12 }]}>
-                      {t("offlineTitle") || "You're offline"}
+                      {t("homeArtworksErrorTitle")}
                     </Text>
                     <Text style={{ textAlign: "center", color: colors.textMuted, fontSize: 13, marginTop: 6, lineHeight: 18, maxWidth: 280 }}>
-                      {t("offlineDesc") || "No internet connection detected. Please check your network and try again."}
+                      {t("homeArtworksErrorDescription")}
                     </Text>
                     <Pressable
                       onPress={onRefresh}
@@ -1122,7 +1252,17 @@ export default function GalleryScreen() {
               const isFavorited = favoriteIds.has(item.id);
 
               return (
-                <Pressable style={styles.card} onPress={() => router.push(`/product/${item.id}`)}>
+                <Pressable
+                  onHoverIn={() => setActiveHomeControl(`artwork-${item.id}`)}
+                  onHoverOut={() => setActiveHomeControl(null)}
+                  onFocus={() => setActiveHomeControl(`artwork-${item.id}`)}
+                  onBlur={() => setActiveHomeControl(null)}
+                  style={({ pressed }) => [
+                    styles.card,
+                    (pressed || activeHomeControl === `artwork-${item.id}`) && styles.cardInteractive,
+                  ]}
+                  onPress={() => router.push(`/product/${item.id}`)}
+                >
                   <View style={styles.cardImageWrap}>
                     {imageUrl ? (
                       <Image source={{ uri: imageUrl }} style={styles.cardImage} resizeMode="contain" />
@@ -1266,7 +1406,7 @@ function createStyles(
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      marginBottom: 10,
+      marginBottom: 8,
       paddingVertical: 4,
       gap: layout.isSmallPhone ? 4 : 8,
     },
@@ -1274,7 +1414,7 @@ function createStyles(
       flex: 1,
       flexDirection: "row",
       alignItems: "center",
-      justifyContent: "center",
+      justifyContent: "flex-start",
       gap: layout.isSmallPhone ? 5 : 7,
       minWidth: 0,
     },
@@ -1282,13 +1422,19 @@ function createStyles(
     brandCopy: { alignItems: "flex-start", minWidth: 0 },
     brandName: { color: colors.text, fontFamily: fonts.display, fontSize: layout.isSmallPhone ? 15 : 17, fontWeight: "800", letterSpacing: layout.isSmallPhone ? 1.2 : 2 },
     brandSubtitle: { color: colors.accent, fontSize: layout.isSmallPhone ? 6.5 : 7, fontWeight: "800", letterSpacing: 1, marginTop: 1 },
-    headerActions: { flexDirection: "row", alignItems: "center", gap: layout.isSmallPhone ? 5 : 8 },
+    headerActions: { flexDirection: "row", alignItems: "center", gap: layout.isSmallPhone ? 4 : 8, flexShrink: 0 },
     becomeArtistText: { color: colors.accent, fontSize: 12, fontWeight: "700" },
+    headerNav: { width: "100%", marginBottom: 4 },
+    headerNavContent: { width: "100%", flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: layout.isSmallPhone ? 6 : 8 },
+    headerNavItem: { minHeight: 40, justifyContent: "center", paddingHorizontal: layout.isSmallPhone ? 10 : 12, borderRadius: RADIUS.pill },
+    headerNavItemInteractive: { backgroundColor: colors.surface },
+    headerNavText: { color: colors.textMuted, fontSize: 12, fontWeight: "700" },
     navLoginBtn: {
       flexDirection: "row",
       alignItems: "center",
+      justifyContent: "center",
+      minHeight: 40,
       paddingHorizontal: layout.isSmallPhone ? 8 : 10,
-      paddingVertical: layout.isSmallPhone ? 5 : 6,
       borderRadius: 18,
       backgroundColor: colors.surface,
       borderWidth: 1,
@@ -1298,13 +1444,15 @@ function createStyles(
       color: colors.text,
       fontSize: layout.isSmallPhone ? 11 : 12,
       fontWeight: "700",
+      display: layout.isSmallPhone ? "none" : "flex",
     },
     becomeArtistPill: {
       flexDirection: "row",
       alignItems: "center",
+      justifyContent: "center",
+      minHeight: 40,
       backgroundColor: colors.accent,
       paddingHorizontal: layout.isSmallPhone ? 8 : 10,
-      paddingVertical: layout.isSmallPhone ? 5 : 6,
       borderRadius: 18,
       elevation: 2,
       shadowColor: colors.accent,
@@ -1316,6 +1464,7 @@ function createStyles(
       color: colors.accentText,
       fontSize: layout.isSmallPhone ? 11 : 12,
       fontWeight: "800",
+      display: layout.isSmallPhone ? "none" : "flex",
     },
     artistInviteBanner: {
       backgroundColor: colors.surface,
@@ -1336,6 +1485,7 @@ function createStyles(
       gap: 12,
       marginBottom: 12,
     },
+    artistInviteCopy: { flex: 1, minWidth: 0 },
     artistInviteIconCircle: {
       width: 44,
       height: 44,
@@ -1372,15 +1522,11 @@ function createStyles(
       fontSize: 13,
       fontWeight: "800",
     },
-    quickNavRail: { flexGrow: 0, marginTop: 12 },
-    quickNavScroll: { flexDirection: "row", alignItems: "center", columnGap: 8, paddingRight: 12 },
-    quickNavItem: { alignSelf: "flex-start", paddingVertical: 7, paddingHorizontal: 12, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-    quickNavText: { color: colors.text, fontSize: 12, fontWeight: "700" },
     galleryStatus: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 10, marginBottom: 2 },
     galleryStatusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#5FA779" },
-    galleryStatusText: { color: colors.textMuted, fontSize: 11, fontWeight: "600" },
-    profileButton: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", overflow: "hidden" },
-    profileImage: { width: 36, height: 36, borderRadius: 18 },
+    galleryStatusText: { flex: 1, minWidth: 0, color: colors.textMuted, fontSize: 11, lineHeight: 16, fontWeight: "600" },
+    profileButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+    profileImage: { width: 40, height: 40, borderRadius: 20 },
     profileInitial: { fontSize: 15, fontWeight: "800" },
     searchWrap: {
       flex: 1, flexDirection: "row", alignItems: "center",
@@ -1418,37 +1564,57 @@ function createStyles(
     listContent: { paddingTop: 12, paddingBottom: 28 },
     discoveryHeader: { width: "100%", paddingBottom: 8 },
     welcomeHero: {
-      minHeight: layout.isSmallPhone ? 170 : 190,
       flexDirection: "row",
       backgroundColor: colors.surface,
-      borderRadius: 20,
-      padding: layout.isSmallPhone ? 14 : 20,
-      marginTop: 14,
-      marginBottom: 18,
+      borderRadius: 24,
+      padding: layout.isPhone ? 16 : 24,
+      marginTop: 12,
+      marginBottom: 30,
       borderWidth: 1,
       borderColor: colors.border,
       overflow: "hidden",
       position: "relative",
     },
-    welcomeHeroSpotlight: { paddingRight: "44%" },
-    spotlightHero: { minHeight: layout.isSmallPhone ? 270 : 280, backgroundColor: colors.background },
-    heroEmpty: { minHeight: layout.isSmallPhone ? 220 : 230 },
-    spotlightWatermark: { position: "absolute", right: 28, top: 18, width: 150, height: 42, opacity: 0.18, zIndex: 2 },
-    spotlightCountdown: { color: colors.accent, fontSize: 11, fontWeight: "800", marginTop: 8 },
-    heroSpotlightImage: { position: "absolute", right: 0, top: 0, bottom: 0, width: "44%", opacity: 0.92 },
-    heroImageFallback: { position: "absolute", right: 0, top: 0, bottom: 0, width: "44%", alignItems: "center", justifyContent: "center", backgroundColor: colors.surface },
-    heroContent: { flex: 1, zIndex: 1 },
-    heroEyebrow: { color: colors.accent, fontSize: 10, fontWeight: "800", letterSpacing: 1.5 },
-    heroTitle: { color: colors.text, fontFamily: fonts.display, fontSize: layout.isSmallPhone ? 21 : 27, lineHeight: layout.isSmallPhone ? 26 : 32, fontWeight: "700", marginTop: 7 },
-    heroSubtitle: { color: colors.textMuted, fontSize: layout.isSmallPhone ? 12 : 13, lineHeight: layout.isSmallPhone ? 17 : 19, marginTop: 7, maxWidth: 290 },
-    heroRatingRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 6 },
-    heroRatingText: { color: colors.textMuted, fontSize: 11, fontWeight: "600", flexShrink: 1 },
-    heroButton: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 7, backgroundColor: colors.accent, borderRadius: RADIUS.pill, paddingVertical: 10, paddingHorizontal: 14, marginTop: 14 },
+    editorialHero: { alignItems: "stretch", minHeight: layout.isPhone ? 0 : 360, gap: layout.isPhone ? 20 : 32, backgroundColor: colors.background },
+    editorialHeroMobile: { flexDirection: "column" },
+    heroContent: { flex: 1, justifyContent: "center", zIndex: 1, minWidth: 0 },
+    heroContentMobile: { flexGrow: 0, flexShrink: 0, flexBasis: "auto", width: "100%" },
+    heroEyebrow: { color: colors.accent, fontSize: 10, fontWeight: "800", letterSpacing: 1.5, lineHeight: 16 },
+    heroTitle: { color: colors.text, fontFamily: fonts.display, fontSize: layout.isPhone ? 30 : 42, lineHeight: layout.isPhone ? 36 : 50, fontWeight: "700", marginTop: 10 },
+    heroSubtitle: { color: colors.textMuted, fontSize: layout.isPhone ? 14 : 16, lineHeight: layout.isPhone ? 22 : 25, marginTop: 12, maxWidth: 480 },
+    heroActions: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 12 },
+    heroButton: { alignSelf: "flex-start", minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, backgroundColor: colors.accent, borderRadius: RADIUS.pill, paddingVertical: 10, paddingHorizontal: 16, marginTop: 10 },
     heroButtonText: { color: colors.accentText, fontSize: 12, fontWeight: "800" },
-    heroArtistLink: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 6, marginTop: 2 },
-    heroArtistLinkText: { color: colors.accent, fontSize: 12, fontWeight: "800" },
-    heroMark: { width: 54, height: 54, borderRadius: 27, backgroundColor: colors.background, alignItems: "center", justifyContent: "center", marginLeft: 8 },
+    heroSecondaryButton: { minHeight: 44, justifyContent: "center", paddingHorizontal: 12, marginTop: 10, borderRadius: RADIUS.pill, borderWidth: 1, borderColor: colors.border },
+    heroSecondaryButtonText: { color: colors.text, fontSize: 12, fontWeight: "700" },
+    heroArtwork: { width: "42%", minHeight: 310, borderRadius: 18, overflow: "hidden", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, justifyContent: "center" },
+    heroArtworkMobile: { width: "100%", minHeight: 260 },
+    heroArtworkImage: { width: "100%", height: 310, backgroundColor: colors.surface },
+    heroArtworkCaption: { paddingHorizontal: 14, paddingVertical: 11, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
+    heroArtworkTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 15, fontWeight: "700" },
+    heroArtworkArtist: { color: colors.textMuted, fontSize: 11, marginTop: 3 },
+    heroArtworkAvailability: { color: colors.accent, fontSize: 12, fontWeight: "800", marginTop: 6 },
+    heroImageFallback: { flex: 1, minHeight: 240, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface },
     sectionTitle: { color: colors.text, fontSize: 16, fontWeight: "800", marginBottom: 9 },
+    homeSection: { marginBottom: 28 },
+    homeCategoryGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    homeCategoryChip: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 14, borderRadius: RADIUS.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+    homeCategoryChipSelected: { backgroundColor: colors.accent, borderColor: colors.accent },
+    homeCategoryText: { color: colors.text, fontSize: 12, fontWeight: "700" },
+    homeCategoryTextSelected: { color: colors.accentText },
+    featuredArtistRail: { gap: 12, paddingVertical: 2, paddingRight: 8 },
+    featuredArtistCard: { width: 152, minHeight: 150, alignItems: "center", justifyContent: "center", padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+    featuredArtistAvatar: { width: 68, height: 68, borderRadius: 34, marginBottom: 9 },
+    featuredArtistAvatarFallback: { alignItems: "center", justifyContent: "center", backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
+    featuredArtistInitial: { color: colors.accent, fontFamily: fonts.display, fontSize: 25, fontWeight: "700" },
+    featuredArtistName: { width: "100%", color: colors.text, fontSize: 12, fontWeight: "800", textAlign: "center" },
+    featuredArtistLocation: { width: "100%", color: colors.textMuted, fontSize: 10, textAlign: "center", marginTop: 4 },
+    artistLoading: { alignSelf: "flex-start", marginVertical: 14 },
+    sectionEmptyText: { color: colors.textMuted, fontSize: 13, lineHeight: 19, paddingVertical: 12 },
+    aboutSection: { padding: layout.isPhone ? 16 : 20, marginBottom: 24, borderRadius: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+    aboutText: { color: colors.textMuted, fontSize: 13, lineHeight: 20 },
+    artworksHeading: { marginTop: 10, marginBottom: 12 },
+    artworksSubtitle: { color: colors.textMuted, fontSize: 12, lineHeight: 18, marginTop: -4 },
     storiesSection: { marginBottom: 16 },
     storiesRail: { gap: 14, paddingVertical: 3, paddingHorizontal: 2 },
     storyArtistButton: { width: 70, alignItems: "center", gap: 5 },
@@ -1506,6 +1672,14 @@ function createStyles(
     commissionCtaText: { color: colors.accentText, opacity: 0.82, fontSize: 11, marginTop: 3 },
     trustTitle: { color: colors.text, fontSize: 12, fontWeight: "800" },
     trustText: { color: colors.textMuted, fontSize: 11, marginTop: 3 },
+    footer: { width: "100%", marginTop: 16, paddingTop: 18, paddingBottom: 28, borderTopWidth: 1, borderTopColor: colors.border, flexDirection: layout.isPhone ? "column" : "row", alignItems: layout.isPhone ? "flex-start" : "center", justifyContent: "space-between", gap: 12 },
+    footerBrand: { flexDirection: "row", alignItems: "center", gap: 8 },
+    footerLogo: { width: 28, height: 28 },
+    footerBrandName: { color: colors.text, fontFamily: fonts.display, fontSize: 15, fontWeight: "800", letterSpacing: 1.2 },
+    footerLinks: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4 },
+    footerLink: { minHeight: 40, justifyContent: "center", paddingHorizontal: 8 },
+    footerLinkText: { color: colors.textMuted, fontSize: 11, fontWeight: "600" },
+    interactiveOutline: { borderColor: colors.accent },
     productRow: { columnGap: listGap, justifyContent: "space-between" },
     resultsText: { color: colors.textMuted, fontSize: 12, fontWeight: "600", marginBottom: 10 },
     skeletonGrid: { flexDirection: "row", flexWrap: "wrap", columnGap: listGap, paddingTop: 12 },
@@ -1524,6 +1698,7 @@ function createStyles(
       borderColor: colors.border,
       ...shadow(2),
     },
+    cardInteractive: { borderColor: colors.accent, elevation: 4 },
     cardImageWrap: { position: "relative", backgroundColor: colors.background },
     cardImage: { width: "100%", aspectRatio: 1, backgroundColor: colors.background },
     cardImageFallback: { width: "100%", aspectRatio: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background },
