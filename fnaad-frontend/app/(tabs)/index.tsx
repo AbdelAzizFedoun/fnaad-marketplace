@@ -642,7 +642,9 @@ export default function GalleryScreen() {
                   (pressed || activeHomeControl === `nav-${item.key}`) && styles.headerNavItemInteractive,
                 ]}
                 accessibilityRole="button"
+                accessibilityLabel={t(item.key)}
               >
+                <Ionicons name={({ navHome: "home-outline", navDiscover: "compass-outline", navCategories: "grid-outline", artistsNav: "people-outline", navAbout: "information-circle-outline" } as const)[item.key as "navHome" | "navDiscover" | "navCategories" | "artistsNav" | "navAbout"]} size={17} color={colors.textMuted} />
                 <Text style={styles.headerNavText}>{t(item.key)}</Text>
               </Pressable>
             ))}
@@ -797,7 +799,7 @@ export default function GalleryScreen() {
                     if (activeStoryIndex > 0) setActiveStoryIndex((index) => index - 1);
                     else setActiveStoryArtistId(null);
                   }}
-                  accessibilityRole="button"
+                accessibilityRole="button"
                   accessibilityLabel={t("previousStory")}
                 />
                 <Pressable
@@ -1426,7 +1428,7 @@ function createStyles(
     becomeArtistText: { color: colors.accent, fontSize: 12, fontWeight: "700" },
     headerNav: { width: "100%", marginBottom: 4 },
     headerNavContent: { width: "100%", flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: layout.isSmallPhone ? 6 : 8 },
-    headerNavItem: { minHeight: 40, justifyContent: "center", paddingHorizontal: layout.isSmallPhone ? 10 : 12, borderRadius: RADIUS.pill },
+    headerNavItem: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 6, justifyContent: "center", paddingHorizontal: layout.isSmallPhone ? 9 : 12, borderRadius: RADIUS.pill },
     headerNavItemInteractive: { backgroundColor: colors.surface },
     headerNavText: { color: colors.textMuted, fontSize: 12, fontWeight: "700" },
     navLoginBtn: {
