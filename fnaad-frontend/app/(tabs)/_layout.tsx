@@ -5,7 +5,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
 import { useLanguage } from "../../context/LanguageContext";
 import TabBarIcon from "../../components/TabBarIcon";
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 import { getActiveVoiceCall, getMyConversations, getNotifications, getUnreadMessageCount } from "../../services/api";
 import { useFocusEffect } from "expo-router";
 import { subscribeAppDataRefresh } from "../../services/appRefresh";
@@ -43,17 +43,22 @@ export default function TabsLayout() {
     }
   }, [user]);
 
+  const incomingCallBusy = useRef(false);
   const loadIncomingCallCount = useCallback(() => {
     if (!user) {
       setIncomingCallCount(0);
       return;
     }
+    // Skip if the previous poll is still running so slow responses never pile up.
+    if (incomingCallBusy.current) return;
+    incomingCallBusy.current = true;
     getMyConversations()
       .then(async (response) => {
         const calls = await Promise.all(response.data.map((conversation: any) => getActiveVoiceCall(conversation.id).catch(() => ({ data: null }))));
         setIncomingCallCount(calls.filter((call: any) => call.data?.status === "ringing" && call.data?.recipient === user.id).length);
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => { incomingCallBusy.current = false; });
   }, [user]);
 
   useEffect(() => subscribeAppDataRefresh(() => {
@@ -68,10 +73,11 @@ export default function TabsLayout() {
       loadUnreadMessageCount();
       loadIncomingCallCount();
       const interval = setInterval(() => {
+        if (typeof document !== "undefined" && document.hidden) return;
         loadUnreadCount();
         loadUnreadMessageCount();
         loadIncomingCallCount();
-      }, 3000);
+      }, 8000);
       return () => clearInterval(interval);
     }, [loadUnreadCount, loadUnreadMessageCount, loadIncomingCallCount])
   );
