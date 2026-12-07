@@ -26,7 +26,10 @@ export function useWebIncomingCalls(isLoggedIn: boolean) {
         await registerWebPushSubscription(subscription.toJSON());
       }).catch(() => undefined);
     }
+    let busy = false;
     const poll = async () => {
+      if (busy || document.hidden) return;
+      busy = true;
       try {
         const conversations = (await getMyConversations()).data as { id: number }[];
         await Promise.all(conversations.map(async (conversation) => {
@@ -51,10 +54,12 @@ export function useWebIncomingCalls(isLoggedIn: boolean) {
         }));
       } catch {
         // Background polling is best effort; the conversation screen remains authoritative.
+      } finally {
+        busy = false;
       }
     };
     void poll();
-    const timer = window.setInterval(() => void poll(), 2500);
+    const timer = window.setInterval(() => void poll(), 8000);
     return () => { active = false; window.clearInterval(timer); };
   }, [isLoggedIn, router]);
 }
