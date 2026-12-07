@@ -622,7 +622,7 @@ export default function GalleryScreen() {
         </View>
 
         <View style={styles.headerNav}>
-          <View style={styles.headerNavContent}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.headerNavContent}>
             {[
               { key: "navHome", section: "home" },
               { key: "navDiscover", section: "artworks" },
@@ -648,7 +648,7 @@ export default function GalleryScreen() {
                 <Text style={styles.headerNavText}>{t(item.key)}</Text>
               </Pressable>
             ))}
-          </View>
+          </ScrollView>
         </View>
 
         <View style={styles.searchRow}>
@@ -1427,10 +1427,10 @@ function createStyles(
     headerActions: { flexDirection: "row", alignItems: "center", gap: layout.isSmallPhone ? 4 : 8, flexShrink: 0 },
     becomeArtistText: { color: colors.accent, fontSize: 12, fontWeight: "700" },
     headerNav: { width: "100%", marginBottom: 4 },
-    headerNavContent: { width: "100%", flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: layout.isSmallPhone ? 6 : 8 },
-    headerNavItem: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 6, justifyContent: "center", paddingHorizontal: layout.isSmallPhone ? 9 : 12, borderRadius: RADIUS.pill },
+    headerNavContent: { minWidth: "100%", flexDirection: "row", alignItems: "center", gap: layout.isSmallPhone ? 4 : 8, paddingHorizontal: 2 },
+    headerNavItem: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: layout.isSmallPhone ? 4 : 6, justifyContent: "center", paddingHorizontal: layout.isSmallPhone ? 8 : 12, borderRadius: RADIUS.pill },
     headerNavItemInteractive: { backgroundColor: colors.surface },
-    headerNavText: { color: colors.textMuted, fontSize: 12, fontWeight: "700" },
+    headerNavText: { color: colors.textMuted, fontSize: layout.isSmallPhone ? 11 : 12, fontWeight: "700" },
     navLoginBtn: {
       flexDirection: "row",
       alignItems: "center",
