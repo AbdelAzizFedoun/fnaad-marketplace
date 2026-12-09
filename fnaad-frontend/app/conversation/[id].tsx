@@ -2010,12 +2010,9 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
               <Text style={[styles.voicePreviewTitle, { color: colors.text }]}>Voice note ready</Text>
               <Text style={[styles.voicePreviewDuration, { color: colors.textMuted }]}>{`${Math.floor(voicePreviewDuration / 60)}:${String(voicePreviewDuration % 60).padStart(2, "0")}`}</Text>
             </View>
-            <Pressable style={[styles.voicePreviewSend, { backgroundColor: colors.accent }]} onPress={() => void sendVoicePreview()} disabled={sendingVoice} accessibilityLabel="Send voice note">
-              {sendingVoice ? <ActivityIndicator size="small" color={colors.accentText} /> : <Ionicons name="send" size={18} color={colors.accentText} />}
-            </Pressable>
           </View>
         ) : null}
-        <TextInput
+        {!voicePreviewUri && <TextInput
           style={styles.input}
           placeholder={t("writeMessage")}
           placeholderTextColor={colors.textMuted}
@@ -2023,9 +2020,14 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
           onChangeText={handleMessageTextChange}
           onFocus={() => setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 180)}
           multiline
-        />
-        <Pressable style={styles.sendBtn} onPress={handleSend} disabled={sending || !text.trim() || !!voicePreviewUri}>
-          {sending ? <ActivityIndicator size="small" color={colors.accentText} /> : <Ionicons name="send" size={18} color={text.trim() ? colors.accentText : colors.textMuted} />}
+        />}
+        <Pressable
+          style={styles.sendBtn}
+          onPress={() => { if (voicePreviewUri) void sendVoicePreview(); else void handleSend(); }}
+          disabled={sending || sendingVoice || (!text.trim() && !voicePreviewUri)}
+          accessibilityLabel={voicePreviewUri ? "Send voice note" : "Send message"}
+        >
+          {(sending || sendingVoice) ? <ActivityIndicator size="small" color={colors.accentText} /> : <Ionicons name="send" size={18} color={(text.trim() || voicePreviewUri) ? colors.accentText : colors.textMuted} />}
         </Pressable>
       </View>
       {voiceError ? <Text style={styles.voiceError}>{voiceError}</Text> : null}
