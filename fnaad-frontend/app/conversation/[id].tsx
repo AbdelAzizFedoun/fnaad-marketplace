@@ -1978,7 +1978,7 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
       )}
 
       <View style={styles.inputRow}>
-        <Pressable style={styles.attachBtn} hitSlop={8} onPress={() => setAttachVisible(true)}>
+        <Pressable style={styles.attachBtn} hitSlop={8} onPress={() => setAttachVisible(true)} accessibilityRole="button" accessibilityLabel="Attach a photo or file">
           <Ionicons name="add-circle-outline" size={26} color={colors.textMuted} />
         </Pressable>
         <Pressable
@@ -2691,8 +2691,8 @@ function createStyles(
   const messageMaxWidth = layout.isTablet ? "70%" : "84%";
   const horizontalMessagePadding = layout.isTablet ? 24 : 12;
   return StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background, alignItems: "center" },
-    desktopShell: { flex: 1, width: "100%", minWidth: 0, maxWidth: "100%", overflow: "hidden", flexDirection: "row", gap: layout.isDesktop ? 16 : 0, paddingVertical: layout.isDesktop ? 16 : 0, paddingHorizontal: layout.isDesktop ? 16 : 0 },
+    container: { flex: 1, minHeight: "100dvh", backgroundColor: colors.background, alignItems: "center" },
+    desktopShell: { flex: 1, width: "100%", minWidth: 0, minHeight: "100dvh", maxWidth: "100%", overflow: "hidden", flexDirection: "row", gap: layout.isDesktop ? 16 : 0, paddingVertical: layout.isDesktop ? 16 : 0, paddingHorizontal: layout.isDesktop ? 16 : 0 },
     workspace: {
       flex: 1,
       width: "100%",
