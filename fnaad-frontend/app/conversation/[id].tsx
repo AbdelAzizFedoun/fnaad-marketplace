@@ -421,8 +421,10 @@ function VoiceNotePlayer({ uri, mine, styles, colors }: { uri: string; mine: boo
         {React.createElement("audio", {
           src: uri,
           controls: true,
-          preload: "metadata",
+          preload: "auto",
           playsInline: true,
+          controlsList: "nodownload",
+          onError: () => undefined,
           "aria-label": "Voice message playback",
           style: { width: "100%", maxWidth: 300, height: 40 },
         })}
@@ -435,7 +437,10 @@ function VoiceNotePlayer({ uri, mine, styles, colors }: { uri: string; mine: boo
   // This component is rendered only after a rebuilt app can load ExpoAudio.
   const player = ExpoAudio.useAudioPlayer(uri);
   const [playing, setPlaying] = useState(false);
-  const toggle = () => {
+  const toggle = async () => {
+    try {
+      await ExpoAudio.setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false, interruptionMode: "doNotMix" });
+    } catch { /* The platform may already have configured audio output. */ }
     if (playing) player.pause();
     else player.play();
     setPlaying(!playing);
