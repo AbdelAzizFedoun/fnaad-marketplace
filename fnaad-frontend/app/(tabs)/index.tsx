@@ -80,14 +80,14 @@ function CreativeWallpaper({ colors }: { colors: { accent: string; text: string 
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Text style={{ position: "absolute", top: "42%", left: "18%", color: colors.accent, opacity: 0.045, fontSize: 72, fontWeight: "900", letterSpacing: 8 }}>FNAAD</Text>
+      <Text style={{ position: "absolute", top: "42%", left: "18%", color: colors.accent, opacity: 0.08, fontSize: 72, fontWeight: "900", letterSpacing: 8 }}>FNAAD</Text>
       {tools.map(([name, left, top, rotation]) => (
         <Ionicons
           key={`${name}-${left}-${top}`}
           name={name as any}
           size={28}
           color={colors.accent}
-          style={{ position: "absolute", left, top, opacity: 0.075, transform: [{ rotate: `${rotation}deg` }] }}
+          style={{ position: "absolute", left, top, opacity: 0.14, transform: [{ rotate: `${rotation}deg` }] }}
         />
       ))}
       <View style={{ position: "absolute", left: "46%", top: "16%", width: 5, height: 5, borderRadius: 3, backgroundColor: colors.text, opacity: 0.08 }} />
@@ -595,7 +595,6 @@ export default function GalleryScreen() {
 
   return (
     <View style={styles.container}>
-      <CreativeWallpaper colors={colors} />
       <View style={styles.page}>
         <View style={styles.headerRow}>
           <Pressable
@@ -1392,6 +1391,7 @@ export default function GalleryScreen() {
           />
         )}
       </View>
+      <CreativeWallpaper colors={colors} />
       {shareProduct && (
         <ShareSheet
           visible={!!shareProduct}
