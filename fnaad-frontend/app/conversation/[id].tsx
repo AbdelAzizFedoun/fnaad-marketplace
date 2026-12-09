@@ -2692,10 +2692,12 @@ function createStyles(
   const horizontalMessagePadding = layout.isTablet ? 24 : 12;
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background, alignItems: "center" },
-    desktopShell: { flex: 1, width: "100%", maxWidth: layout.isDesktop ? 1180 : undefined, flexDirection: "row", gap: layout.isDesktop ? 16 : 0, paddingVertical: layout.isDesktop ? 16 : 0, paddingHorizontal: layout.isDesktop ? 16 : 0 },
+    desktopShell: { flex: 1, width: "100%", minWidth: 0, maxWidth: "100%", overflow: "hidden", flexDirection: "row", gap: layout.isDesktop ? 16 : 0, paddingVertical: layout.isDesktop ? 16 : 0, paddingHorizontal: layout.isDesktop ? 16 : 0 },
     workspace: {
       flex: 1,
       width: "100%",
+      minWidth: 0,
+      overflow: "hidden",
       maxWidth: workspaceMaxWidth,
       alignSelf: "center",
       backgroundColor: colors.background,
@@ -2778,7 +2780,7 @@ function createStyles(
     bubbleLocationText: { fontSize: 13, color: INFO_LINK, fontWeight: "600", textDecorationLine: "underline" },
     bubbleImage: { width: layout.isTablet ? 320 : 220, height: layout.isTablet ? 320 : 220, borderRadius: 12, marginTop: 4, marginBottom: 4 },
     voiceNote: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 170, paddingVertical: 5 },
-    webVoiceNote: { width: 300, maxWidth: "100%", minWidth: 220 },
+    webVoiceNote: { width: "100%", maxWidth: 300, minWidth: 0, flexShrink: 1 },
     voiceWave: { width: 38, height: 3, borderRadius: 2, opacity: 0.7 },
     voiceTextMine: { color: colors.accentText, fontSize: 13, fontWeight: "600" },
     voiceTextTheirs: { color: colors.text, fontSize: 13, fontWeight: "600" },
