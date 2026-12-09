@@ -63,7 +63,8 @@ if (fs.existsSync(indexHtmlPath)) {
         touch-action: manipulation;
       }
       body {
-        position: fixed;
+        position: relative;
+        min-height: 100dvh;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
       }
@@ -71,7 +72,7 @@ if (fs.existsSync(indexHtmlPath)) {
         display: flex;
         flex-direction: column;
         width: 100%;
-        height: 100%;
+        min-height: 100dvh;
         flex: 1;
       }
       @media screen and (max-width: 767px) {
