@@ -414,22 +414,45 @@ function SkeletonBubble({ colors, styles, isMine }: { colors: any; styles: any; 
   );
 }
 
+function WebVoiceNote({ uri, mine, styles, colors }: { uri: string; mine: boolean; styles: any; colors: any }) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [duration, setDuration] = useState(0);
+  const [currentTime, setCurrentTime] = useState(0);
+  const toggle = () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (audio.paused) { void audio.play(); setPlaying(true); }
+    else { audio.pause(); setPlaying(false); }
+  };
+  const formatTime = (value: number) => `${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, "0")}`;
+  return (
+    <View style={[styles.voiceNote, { minWidth: 170 }]}>
+      {React.createElement("audio", {
+        ref: (node: HTMLAudioElement | null) => { audioRef.current = node; },
+        src: uri,
+        preload: "auto",
+        onLoadedMetadata: (event: any) => setDuration(event.currentTarget.duration || 0),
+        onTimeUpdate: (event: any) => setCurrentTime(event.currentTarget.currentTime || 0),
+        onEnded: () => { setPlaying(false); setCurrentTime(0); },
+        style: { display: "none" },
+      })}
+      <Pressable onPress={toggle} accessibilityRole="button" accessibilityLabel={playing ? "Pause voice note" : "Play voice note"}>
+        <Ionicons name={playing ? "pause" : "play"} size={20} color={mine ? colors.accentText : colors.accent} />
+      </Pressable>
+      <View style={{ flex: 1, gap: 4 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+          {Array.from({ length: 18 }, (_, index) => <View key={index} style={{ width: 3, height: 5 + ((index * 7) % 13), borderRadius: 2, backgroundColor: mine ? colors.accentText : colors.accent, opacity: 0.75 }} />)}
+        </View>
+        <Text style={mine ? styles.voiceTextMine : styles.voiceTextTheirs}>{formatTime(currentTime)} / {formatTime(duration)}</Text>
+      </View>
+    </View>
+  );
+}
+
 function VoiceNotePlayer({ uri, mine, styles, colors }: { uri: string; mine: boolean; styles: any; colors: any }) {
   if (Platform.OS === "web") {
-    return (
-      <View style={styles.webVoiceNote}>
-        {React.createElement("audio", {
-          src: uri,
-          controls: true,
-          preload: "auto",
-          playsInline: true,
-          controlsList: "nodownload",
-          onError: () => undefined,
-          "aria-label": "Voice message playback",
-          style: { width: "100%", maxWidth: 300, height: 40 },
-        })}
-      </View>
-    );
+    return <WebVoiceNote uri={uri} mine={mine} styles={styles} colors={colors} />;
   }
   if (!ExpoAudio) {
     return <Text style={mine ? styles.voiceTextMine : styles.voiceTextTheirs}>Voice note — update app to play</Text>;
