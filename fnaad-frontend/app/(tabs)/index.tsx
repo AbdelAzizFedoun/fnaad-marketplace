@@ -76,11 +76,15 @@ function CreativeWallpaper({ colors }: { colors: { accent: string; text: string 
     ["color-fill-outline", "88%", "59%", -20],
     ["sparkles-outline", "27%", "76%", -10],
     ["shapes-outline", "68%", "82%", 18],
+    ["camera-outline", "42%", "8%", -8],
+    ["image-outline", "94%", "28%", 12],
+    ["create-outline", "4%", "84%", -16],
+    ["cube-outline", "52%", "92%", 10],
   ] as const;
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Text style={{ position: "absolute", top: "42%", left: "18%", color: colors.accent, opacity: 0.08, fontSize: 72, fontWeight: "900", letterSpacing: 8 }}>FNAAD</Text>
+      <NativeImage source={require("../../assets/logo-icon.png")} resizeMode="contain" style={{ position: "absolute", width: 150, height: 150, top: "38%", alignSelf: "center", opacity: 0.07 }} />
       {tools.map(([name, left, top, rotation]) => (
         <Ionicons
           key={`${name}-${left}-${top}`}

@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import { View, Text, StyleSheet, FlatList, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, Linking, Animated, Modal, ScrollView } from "react-native";
+import { View, Text, StyleSheet, FlatList, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, Linking, Animated, Modal, ScrollView, Image as NativeImage } from "react-native";
 import Image from "../../components/MediaImage";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import * as Location from "expo-location";
@@ -11,7 +11,6 @@ import { useAuth } from "../../context/AuthContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { useTheme } from "../../context/ThemeContext";
 import { useNetwork } from "../../context/NetworkContext";
-import OfflineBanner from "../../components/OfflineBanner";
 import { saveMessagesCache, getMessagesCache } from "../../services/offlineCache";
 import { useResponsiveLayout } from "../../hooks/useResponsiveLayout";
 import { useVoiceCall } from "../../hooks/useVoiceCall";
@@ -21,6 +20,18 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import React from "react";
+
+function MessageWallpaper({ colors }: { colors: { accent: string } }) {
+  const tools = ["brush-outline", "color-palette-outline", "pencil-outline", "easel-outline", "camera-outline", "shapes-outline", "image-outline"];
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <NativeImage source={require("../../assets/logo-icon.png")} resizeMode="contain" style={{ position: "absolute", width: 120, height: 120, opacity: 0.045, alignSelf: "center", top: "38%" }} />
+      {tools.map((name, index) => (
+        <Ionicons key={`${name}-${index}`} name={name as any} size={24} color={colors.accent} style={{ position: "absolute", left: `${12 + (index % 3) * 36}%`, top: `${14 + Math.floor(index / 3) * 28}%`, opacity: 0.1, transform: [{ rotate: `${index % 2 ? 16 : -12}deg` }] }} />
+      ))}
+    </View>
+  );
+}
 
 // A development build made before expo-audio was installed does not contain
 // ExpoAudio. Keep the entire chat usable in that case and enable voice notes
@@ -1659,7 +1670,6 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
       <View style={styles.desktopShell}>
       {layout.isDesktop && <DesktopInbox activeId={Number(id)} colors={colors} />}
       <View style={styles.workspace}>
-      <OfflineBanner onRetry={loadConversation} />
       <ConversationHeader
         conversation={conversation}
         isCustomer={isCustomer}
@@ -1813,15 +1823,18 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
         </Pressable>
       )}
 
-      <FlatList
-        ref={flatListRef}
-        data={filteredMessages}
-        keyExtractor={(item) => item.id.toString()}
-        contentContainerStyle={conversation.messages.length === 0 ? styles.emptyListContent : styles.listContent}
-        ListEmptyComponent={<EmptyState colors={colors} styles={styles} />}
-        onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
-        renderItem={renderMessage}
-      />
+      <View style={styles.messageArea}>
+        <MessageWallpaper colors={colors} />
+        <FlatList
+          ref={flatListRef}
+          data={filteredMessages}
+          keyExtractor={(item) => item.id.toString()}
+          contentContainerStyle={conversation.messages.length === 0 ? styles.emptyListContent : styles.listContent}
+          ListEmptyComponent={<EmptyState colors={colors} styles={styles} />}
+          onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
+          renderItem={renderMessage}
+        />
+      </View>
 
       {conversation.status === "negotiating" && isCustomer && (
         <View style={styles.actionRow}>
@@ -2651,6 +2664,7 @@ function createStyles(
       borderRightWidth: layout.isTablet ? 1 : 0,
       borderColor: colors.border,
     },
+    messageArea: { flex: 1, position: "relative", overflow: "hidden" },
     listContent: { paddingHorizontal: horizontalMessagePadding, paddingTop: layout.isTablet ? 18 : 12, paddingBottom: 12 },
     emptyListContent: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: horizontalMessagePadding },
     subHeader: {
