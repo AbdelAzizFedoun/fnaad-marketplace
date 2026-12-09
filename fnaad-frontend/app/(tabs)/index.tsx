@@ -69,9 +69,11 @@ type ArtistStoryComment = {
 function StoryVideo({ uri }: { uri: string }) {
   const player = useVideoPlayer(uri, (videoPlayer) => {
     videoPlayer.loop = true;
+    videoPlayer.muted = true;
+    videoPlayer.volume = 0;
     videoPlayer.play();
   });
-  return <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls />;
+  return <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />;
 }
 
 function formatStoryAge(value: string, t: (key: string, params?: Record<string, string>) => string) {
@@ -1629,7 +1631,7 @@ function createStyles(
     storiesEmpty: { flexDirection: "row", alignItems: "center", gap: 8, padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: colors.surface },
     storiesEmptyText: { flex: 1, color: colors.textMuted, fontSize: 12 },
     storyBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center", alignItems: "center", padding: 14 },
-    storyViewer: { width: "100%", height: "90%", maxWidth: 480, maxHeight: 850, borderRadius: 20, overflow: "hidden", backgroundColor: "#111111", position: "relative" },
+    storyViewer: { width: "100%", height: layout.isSmallPhone ? "86%" : layout.isPhone ? "90%" : "90%", maxWidth: 480, maxHeight: 850, borderRadius: layout.isPhone ? 14 : 20, overflow: "hidden", backgroundColor: "#111111", position: "relative" },
     storyMedia: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
     storyMediaFallback: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
     storyTextStatus: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", padding: 30, backgroundColor: "#17121B" },
