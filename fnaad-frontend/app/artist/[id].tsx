@@ -44,8 +44,13 @@ type Product = {
 type ProfileTab = "works" | "studio" | "about";
 
 function StudioVideo({ uri, style }: { uri: string; style: object }) {
-  const player = useVideoPlayer(uri);
-  return <VideoView player={player} style={style} nativeControls contentFit="cover" />;
+  const player = useVideoPlayer(uri, (videoPlayer) => {
+    videoPlayer.loop = true;
+    videoPlayer.muted = true;
+    videoPlayer.volume = 0;
+    videoPlayer.play();
+  });
+  return <VideoView player={player} style={style} nativeControls={false} contentFit="cover" />;
 }
 
 export default function ArtistProfileScreen() {

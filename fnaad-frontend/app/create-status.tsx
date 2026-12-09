@@ -34,7 +34,12 @@ function getPublishErrorMessage(error: any) {
 }
 
 function VideoStatusPreview({ uri }: { uri: string }) {
-  const player = useVideoPlayer(uri);
+  const player = useVideoPlayer(uri, (videoPlayer) => {
+    videoPlayer.loop = true;
+    videoPlayer.muted = true;
+    videoPlayer.volume = 0;
+    videoPlayer.play();
+  });
   return <VideoView player={player} style={styles.previewImage} nativeControls contentFit="cover" />;
 }
 
