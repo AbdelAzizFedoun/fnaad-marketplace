@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import { View, Text, StyleSheet, FlatList, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, Linking, Animated, Modal, ScrollView, Image as NativeImage } from "react-native";
+import { View, Text, StyleSheet, FlatList, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, Linking, Animated, Modal, ScrollView } from "react-native";
 import Image from "../../components/MediaImage";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import * as Location from "expo-location";
@@ -21,7 +21,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import React from "react";
 
-function MessageWallpaper({ colors }: { colors: { accent: string } }) {
+const CHAT_THEMES = [
+  { name: "FNAAD Dark", background: "#101615", icon: "#D4AF37" },
+  { name: "Studio Green", background: "#10201B", icon: "#7FB59B" },
+  { name: "Gallery Blue", background: "#101A2A", icon: "#8DA9D6" },
+  { name: "Canvas Warm", background: "#29231D", icon: "#D9B98B" },
+] as const;
+
+function MessageWallpaper({ theme }: { theme: typeof CHAT_THEMES[number] }) {
   const tools = [
     "brush-outline", "color-palette-outline", "pencil-outline", "easel-outline", "camera-outline", "shapes-outline",
     "image-outline", "create-outline", "color-fill-outline", "contrast-outline", "sparkles-outline", "cube-outline",
@@ -30,7 +37,7 @@ function MessageWallpaper({ colors }: { colors: { accent: string } }) {
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       {tools.map((name, index) => (
-        <Ionicons key={`${name}-${index}`} name={name as any} size={20} color={colors.accent} style={{ position: "absolute", left: `${5 + (index % 6) * 18}%`, top: `${8 + Math.floor(index / 6) * 29}%`, opacity: 0.055, transform: [{ rotate: `${index % 2 ? 16 : -12}deg` }] }} />
+        <Ionicons key={`${name}-${index}`} name={name as any} size={20} color={theme.icon} style={{ position: "absolute", left: `${5 + (index % 6) * 18}%`, top: `${8 + Math.floor(index / 6) * 29}%`, opacity: 0.11, transform: [{ rotate: `${index % 2 ? 16 : -12}deg` }] }} />
       ))}
     </View>
   );
@@ -830,6 +837,8 @@ export default function ConversationScreen() {
   const [submittingReview, setSubmittingReview] = useState(false);
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
+  const [chatTheme, setChatTheme] = useState(0);
+  const [chatThemeVisible, setChatThemeVisible] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [sendingMedia, setSendingMedia] = useState(false);
@@ -1826,8 +1835,8 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
         </Pressable>
       )}
 
-      <View style={styles.messageArea}>
-        <MessageWallpaper colors={colors} />
+      <View style={[styles.messageArea, { backgroundColor: CHAT_THEMES[chatTheme].background }]}>
+        <MessageWallpaper theme={CHAT_THEMES[chatTheme]} />
         <FlatList
           ref={flatListRef}
           data={filteredMessages}
@@ -2459,6 +2468,10 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
               <Ionicons name="search-outline" size={20} color={colors.accent} />
               <Text style={[styles.menuItemText, { color: colors.text }]}>{t("searchChat") || "Search chat"}</Text>
             </Pressable>
+            <Pressable style={[styles.menuItem, { borderColor: colors.border }]} onPress={() => { setMenuVisible(false); setChatThemeVisible(true); }}>
+              <Ionicons name="color-palette-outline" size={20} color={colors.accent} />
+              <Text style={[styles.menuItemText, { color: colors.text }]}>Chat wallpaper</Text>
+            </Pressable>
             <Pressable style={[styles.menuItem, { borderColor: colors.border }]} onPress={handleReportFromMenu}>
               <Ionicons name="warning-outline" size={20} color={colors.accent} />
               <Text style={[styles.menuItemText, { color: colors.text }]}>{t("reportProblem")}</Text>
@@ -2472,6 +2485,24 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
               <Text style={[styles.menuItemText, { color: DANGER }]}>Block user</Text>
             </Pressable>
           </View>
+        </Pressable>
+      </Modal>
+
+      <Modal visible={chatThemeVisible} transparent animationType="slide" onRequestClose={() => setChatThemeVisible(false)}>
+        <Pressable style={styles.menuOverlay} onPress={() => setChatThemeVisible(false)}>
+          <Pressable style={[styles.themeSheet, { backgroundColor: colors.surface }]} onPress={() => {}}>
+            <View style={[styles.menuHandle, { backgroundColor: colors.border }]} />
+            <Text style={[styles.contactTitle, { color: colors.text }]}>Chat wallpaper</Text>
+            <Text style={[styles.themeHint, { color: colors.textMuted }]}>Choose a creative background for this conversation.</Text>
+            <View style={styles.themeGrid}>
+              {CHAT_THEMES.map((theme, index) => (
+                <Pressable key={theme.name} onPress={() => { setChatTheme(index); setChatThemeVisible(false); }} style={[styles.themeOption, { borderColor: chatTheme === index ? colors.accent : colors.border }]}>
+                  <View style={[styles.themePreview, { backgroundColor: theme.background }]}><Ionicons name="brush-outline" size={22} color={theme.icon} /><Ionicons name="color-palette-outline" size={18} color={theme.icon} /><Ionicons name="sparkles-outline" size={16} color={theme.icon} /></View>
+                  <Text style={[styles.themeName, { color: colors.text }]}>{theme.name}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </Pressable>
         </Pressable>
       </Modal>
 
@@ -2981,6 +3012,12 @@ function createStyles(
     menuOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" },
     modalDismissArea: { flex: 1, justifyContent: "flex-end" },
     menuSheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 24, paddingHorizontal: 8 },
+    themeSheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, paddingBottom: 28 },
+    themeHint: { fontSize: 12, marginBottom: 14 },
+    themeGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+    themeOption: { width: "48%", borderWidth: 1, borderRadius: 12, padding: 8 },
+    themePreview: { height: 72, borderRadius: 8, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 },
+    themeName: { fontSize: 12, fontWeight: "700", marginTop: 8, textAlign: "center" },
     menuHandle: { width: 36, height: 4, borderRadius: 2, alignSelf: "center", marginTop: 10, marginBottom: 8 },
     menuItem: { flexDirection: "row", alignItems: "center", paddingVertical: 16, paddingHorizontal: 16, borderBottomWidth: 1, gap: 14 },
     menuItemText: { fontSize: 15, fontWeight: "600" },
