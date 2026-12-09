@@ -54,7 +54,9 @@ export default function VoiceCallOverlay({
   const avatarSize = Math.min(132, Math.max(92, width * 0.32));
   const actionSize = Math.min(68, Math.max(58, width * 0.17));
   const actionGap = Math.min(24, Math.max(12, width * 0.07));
-  const [speaker, setSpeaker] = useState(true);
+  // Start on the phone earpiece to prevent acoustic feedback and background hiss.
+  // The user can enable speaker mode explicitly when needed.
+  const [speaker, setSpeaker] = useState(false);
   const pulse = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     if (phase !== "incoming" && phase !== "outgoing") { pulse.stopAnimation(); pulse.setValue(1); return; }
