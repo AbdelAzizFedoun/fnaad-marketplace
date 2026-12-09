@@ -66,6 +66,36 @@ type ArtistStoryComment = {
   created_at: string;
 };
 
+function CreativeWallpaper({ colors }: { colors: { accent: string; text: string } }) {
+  const tools = [
+    ["brush-outline", "8%", "8%", -18],
+    ["color-palette-outline", "82%", "10%", 14],
+    ["pencil-outline", "18%", "28%", 22],
+    ["contrast-outline", "72%", "34%", -12],
+    ["easel-outline", "7%", "53%", 15],
+    ["color-fill-outline", "88%", "59%", -20],
+    ["sparkles-outline", "27%", "76%", -10],
+    ["shapes-outline", "68%", "82%", 18],
+  ] as const;
+
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Text style={{ position: "absolute", top: "42%", left: "18%", color: colors.accent, opacity: 0.045, fontSize: 72, fontWeight: "900", letterSpacing: 8 }}>FNAAD</Text>
+      {tools.map(([name, left, top, rotation]) => (
+        <Ionicons
+          key={`${name}-${left}-${top}`}
+          name={name as any}
+          size={28}
+          color={colors.accent}
+          style={{ position: "absolute", left, top, opacity: 0.075, transform: [{ rotate: `${rotation}deg` }] }}
+        />
+      ))}
+      <View style={{ position: "absolute", left: "46%", top: "16%", width: 5, height: 5, borderRadius: 3, backgroundColor: colors.text, opacity: 0.08 }} />
+      <View style={{ position: "absolute", left: "54%", top: "66%", width: 4, height: 4, borderRadius: 2, backgroundColor: colors.accent, opacity: 0.1 }} />
+    </View>
+  );
+}
+
 function StoryVideo({ uri }: { uri: string }) {
   const player = useVideoPlayer(uri, (videoPlayer) => {
     videoPlayer.loop = true;
@@ -565,6 +595,7 @@ export default function GalleryScreen() {
 
   return (
     <View style={styles.container}>
+      <CreativeWallpaper colors={colors} />
       <View style={styles.page}>
         <View style={styles.headerRow}>
           <Pressable
