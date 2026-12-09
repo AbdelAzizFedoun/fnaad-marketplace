@@ -1676,8 +1676,8 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      keyboardVerticalOffset={0}
+      behavior="padding"
+      keyboardVerticalOffset={Platform.OS === "ios" ? insets.top : 0}
     >
       <View style={styles.desktopShell}>
       {layout.isDesktop && <DesktopInbox activeId={Number(id)} colors={colors} />}
@@ -1842,6 +1842,8 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
           data={filteredMessages}
           keyExtractor={(item) => item.id.toString()}
           contentContainerStyle={conversation.messages.length === 0 ? styles.emptyListContent : styles.listContent}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
           ListEmptyComponent={<EmptyState colors={colors} styles={styles} />}
           onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
           renderItem={renderMessage}
@@ -2824,7 +2826,7 @@ function createStyles(
       borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 10,
       color: colors.text, fontSize: 12, marginTop: 10, marginBottom: 10, minHeight: 60, textAlignVertical: "top",
     },
-    inputRow: { flexDirection: "row", paddingHorizontal: layout.isTablet ? 16 : 10, paddingTop: 10, paddingBottom: Math.max(12, bottomInset), borderTopWidth: 1, borderTopColor: colors.border, alignItems: "flex-end", backgroundColor: colors.surface, gap: 8 },
+    inputRow: { flexDirection: "row", paddingHorizontal: layout.isTablet ? 16 : 10, paddingTop: 8, paddingBottom: Math.max(8, bottomInset), minHeight: 60, borderTopWidth: 1, borderTopColor: colors.border, alignItems: "flex-end", backgroundColor: colors.surface, gap: 6 },
     voiceRecordingBar: { flexDirection: "row", alignItems: "center", marginHorizontal: layout.isTablet ? 16 : 10, marginBottom: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, backgroundColor: DANGER, gap: 10 },
     voiceRecordingPulse: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.2)" },
     voiceRecordingCopy: { flex: 1 },
@@ -2844,7 +2846,7 @@ function createStyles(
     voiceError: { color: DANGER, fontSize: 12, paddingHorizontal: 14, paddingBottom: 8 },
     input: {
       flex: 1, backgroundColor: colors.background, borderRadius: 22,
-      paddingHorizontal: 16, paddingVertical: 10, color: colors.text, fontSize: 14, maxHeight: 100,
+      paddingHorizontal: 16, paddingVertical: 11, color: colors.text, fontSize: 16, minHeight: 44, maxHeight: 120,
     },
     sendBtn: { backgroundColor: colors.accent, borderRadius: 22, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
     composerReply: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface },
