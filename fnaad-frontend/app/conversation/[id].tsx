@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import { View, Text, StyleSheet, FlatList, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, Linking, Animated, Modal, ScrollView } from "react-native";
+import { View, Text, StyleSheet, FlatList, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, Linking, Animated, Modal, ScrollView, Image as NativeImage } from "react-native";
 import Image from "../../components/MediaImage";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import * as Location from "expo-location";
@@ -36,6 +36,9 @@ function MessageWallpaper({ theme }: { theme: typeof CHAT_THEMES[number] }) {
   ];
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {["18%", "52%", "84%"].map((left, index) => (
+        <NativeImage key={`wallpaper-logo-${index}`} source={require("../../assets/logo-icon.png")} resizeMode="contain" style={{ position: "absolute", width: 62, height: 62, left, top: `${22 + index * 28}%`, opacity: 0.5 }} />
+      ))}
       {tools.map((name, index) => (
         <Ionicons key={`${name}-${index}`} name={name as any} size={20} color={theme.icon} style={{ position: "absolute", left: `${5 + (index % 6) * 18}%`, top: `${8 + Math.floor(index / 6) * 29}%`, opacity: 0.11, transform: [{ rotate: `${index % 2 ? 16 : -12}deg` }] }} />
       ))}
