@@ -53,7 +53,7 @@ export default function VoiceCallOverlay({
   const serverFailure = phase === "error" && /status code 5\d{2}/i.test(error);
   const avatarSize = Math.min(132, Math.max(92, width * 0.32));
   const actionSize = Math.min(68, Math.max(58, width * 0.17));
-  const actionGap = Math.min(44, width * 0.12);
+  const actionGap = Math.min(24, Math.max(12, width * 0.07));
   const [speaker, setSpeaker] = useState(true);
   const pulse = useRef(new Animated.Value(1)).current;
   useEffect(() => {
@@ -226,8 +226,8 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     width: "100%",
     maxWidth: 480,
-    paddingHorizontal: 24,
-    paddingVertical: 24,
+    paddingHorizontal: 16,
+    paddingVertical: 20,
   },
   identity: { flex: 1, minHeight: 260, width: "100%", alignItems: "center", justifyContent: "center" },
   avatarHalo: { borderWidth: 1, borderRadius: 999, alignItems: "center", justifyContent: "center" },
@@ -254,8 +254,8 @@ const styles = StyleSheet.create({
     maxWidth: 360,
   },
   errorHint: { flex: 1, fontSize: 13, marginLeft: 8, textAlign: "center" },
-  actions: { width: "100%", flexDirection: "row", alignItems: "center", justifyContent: "center", paddingTop: 24 },
-  action: { alignItems: "center", justifyContent: "center", minWidth: 76, minHeight: 84 },
+  actions: { width: "100%", flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", paddingTop: 24, rowGap: 16 },
+  action: { alignItems: "center", justifyContent: "center", minWidth: 68, minHeight: 78, flexShrink: 1 },
   actionPressed: { opacity: 0.72 },
   actionIcon: { alignItems: "center", justifyContent: "center" },
   actionLabel: { fontSize: 12, marginTop: 10, textAlign: "center" },
