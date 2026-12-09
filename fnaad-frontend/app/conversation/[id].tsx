@@ -36,8 +36,8 @@ function MessageWallpaper({ theme }: { theme: typeof CHAT_THEMES[number] }) {
   ];
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      {["18%", "52%", "84%"].map((left, index) => (
-        <NativeImage key={`wallpaper-logo-${index}`} source={require("../../assets/logo-icon.png")} resizeMode="contain" style={{ position: "absolute", width: 62, height: 62, left, top: `${22 + index * 28}%`, opacity: 0.5 }} />
+      {["8%", "38%", "68%", "92%"].flatMap((left, column) => ["12%", "36%", "60%", "84%"].map((top, row) => ({ left, top, column, row }))).map(({ left, top, column, row }) => (
+        <NativeImage key={`wallpaper-logo-${column}-${row}`} source={require("../../assets/logo-icon.png")} resizeMode="contain" style={{ position: "absolute", width: 48, height: 48, left: left as any, top: top as any, opacity: 0.5, transform: [{ rotate: `${(column + row) % 2 ? 12 : -8}deg` }] }} />
       ))}
       {tools.map((name, index) => (
         <Ionicons key={`${name}-${index}`} name={name as any} size={20} color={theme.icon} style={{ position: "absolute", left: `${5 + (index % 6) * 18}%`, top: `${8 + Math.floor(index / 6) * 29}%`, opacity: 0.11, transform: [{ rotate: `${index % 2 ? 16 : -12}deg` }] }} />
