@@ -421,7 +421,8 @@ function VoiceNotePlayer({ uri, mine, styles, colors }: { uri: string; mine: boo
         {React.createElement("audio", {
           src: uri,
           controls: true,
-          preload: "none",
+          preload: "metadata",
+          playsInline: true,
           "aria-label": "Voice message playback",
           style: { width: "100%", maxWidth: 300, height: 40 },
         })}
