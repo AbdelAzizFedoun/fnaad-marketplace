@@ -2016,6 +2016,7 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
               <Text style={[styles.voicePreviewTitle, { color: colors.text }]}>Voice note ready</Text>
               <Text style={[styles.voicePreviewDuration, { color: colors.textMuted }]}>{`${Math.floor(voicePreviewDuration / 60)}:${String(voicePreviewDuration % 60).padStart(2, "0")}`}</Text>
             </View>
+            <VoiceNotePlayer uri={voicePreviewUri} mine={false} styles={styles} colors={colors} />
           </View>
         ) : null}
         {!voicePreviewUri && <TextInput
