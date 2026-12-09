@@ -68,30 +68,22 @@ type ArtistStoryComment = {
 
 function CreativeWallpaper({ colors }: { colors: { accent: string; text: string } }) {
   const tools = [
-    ["brush-outline", "8%", "8%", -18],
-    ["color-palette-outline", "82%", "10%", 14],
-    ["pencil-outline", "18%", "28%", 22],
-    ["contrast-outline", "72%", "34%", -12],
-    ["easel-outline", "7%", "53%", 15],
-    ["color-fill-outline", "88%", "59%", -20],
-    ["sparkles-outline", "27%", "76%", -10],
-    ["shapes-outline", "68%", "82%", 18],
-    ["camera-outline", "42%", "8%", -8],
-    ["image-outline", "94%", "28%", 12],
-    ["create-outline", "4%", "84%", -16],
-    ["cube-outline", "52%", "92%", 10],
+    ["brush-outline", "6%", "7%", -18], ["color-palette-outline", "31%", "12%", 14], ["pencil-outline", "62%", "7%", 22], ["contrast-outline", "88%", "16%", -12],
+    ["easel-outline", "14%", "28%", 15], ["color-fill-outline", "46%", "25%", -20], ["sparkles-outline", "78%", "31%", -10], ["shapes-outline", "95%", "38%", 18],
+    ["camera-outline", "4%", "48%", -8], ["image-outline", "29%", "44%", 12], ["create-outline", "66%", "49%", -16], ["cube-outline", "84%", "56%", 10],
+    ["brush-outline", "19%", "68%", 16], ["color-palette-outline", "51%", "64%", -14], ["pencil-outline", "92%", "73%", 20], ["sparkles-outline", "5%", "88%", -8],
+    ["shapes-outline", "37%", "84%", 12], ["camera-outline", "73%", "91%", -18], ["image-outline", "96%", "94%", 8], ["easel-outline", "58%", "99%", -12],
   ] as const;
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <NativeImage source={require("../../assets/logo-icon.png")} resizeMode="contain" style={{ position: "absolute", width: 150, height: 150, top: "38%", alignSelf: "center", opacity: 0.07 }} />
       {tools.map(([name, left, top, rotation]) => (
         <Ionicons
           key={`${name}-${left}-${top}`}
           name={name as any}
           size={28}
           color={colors.accent}
-          style={{ position: "absolute", left, top, opacity: 0.14, transform: [{ rotate: `${rotation}deg` }] }}
+          style={{ position: "absolute", left, top, opacity: 0.065, transform: [{ rotate: `${rotation}deg` }] }}
         />
       ))}
       <View style={{ position: "absolute", left: "46%", top: "16%", width: 5, height: 5, borderRadius: 3, backgroundColor: colors.text, opacity: 0.08 }} />
@@ -599,6 +591,7 @@ export default function GalleryScreen() {
 
   return (
     <View style={styles.container}>
+      <CreativeWallpaper colors={colors} />
       <View style={styles.page}>
         <View style={styles.headerRow}>
           <Pressable
@@ -1395,7 +1388,7 @@ export default function GalleryScreen() {
           />
         )}
       </View>
-      <CreativeWallpaper colors={colors} />
+      
       {shareProduct && (
         <ShareSheet
           visible={!!shareProduct}

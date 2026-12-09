@@ -22,12 +22,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import React from "react";
 
 function MessageWallpaper({ colors }: { colors: { accent: string } }) {
-  const tools = ["brush-outline", "color-palette-outline", "pencil-outline", "easel-outline", "camera-outline", "shapes-outline", "image-outline"];
+  const tools = [
+    "brush-outline", "color-palette-outline", "pencil-outline", "easel-outline", "camera-outline", "shapes-outline",
+    "image-outline", "create-outline", "color-fill-outline", "contrast-outline", "sparkles-outline", "cube-outline",
+    "brush-outline", "pencil-outline", "camera-outline", "color-palette-outline", "easel-outline", "shapes-outline",
+  ];
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <NativeImage source={require("../../assets/logo-icon.png")} resizeMode="contain" style={{ position: "absolute", width: 120, height: 120, opacity: 0.045, alignSelf: "center", top: "38%" }} />
       {tools.map((name, index) => (
-        <Ionicons key={`${name}-${index}`} name={name as any} size={24} color={colors.accent} style={{ position: "absolute", left: `${12 + (index % 3) * 36}%`, top: `${14 + Math.floor(index / 3) * 28}%`, opacity: 0.1, transform: [{ rotate: `${index % 2 ? 16 : -12}deg` }] }} />
+        <Ionicons key={`${name}-${index}`} name={name as any} size={20} color={colors.accent} style={{ position: "absolute", left: `${5 + (index % 6) * 18}%`, top: `${8 + Math.floor(index / 6) * 29}%`, opacity: 0.055, transform: [{ rotate: `${index % 2 ? 16 : -12}deg` }] }} />
       ))}
     </View>
   );
