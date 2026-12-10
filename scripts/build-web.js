@@ -85,6 +85,18 @@ if (fs.existsSync(indexHtmlPath)) {
           z-index: 9999 !important;
         }
       }
+      @media screen and (min-width: 768px) {
+        #conversation-header {
+          position: sticky !important;
+          top: 0 !important;
+          z-index: 9999 !important;
+        }
+        #conversation-composer {
+          position: sticky !important;
+          bottom: 0 !important;
+          z-index: 9998 !important;
+        }
+      }
       @media screen and (max-width: 767px) {
         input, select, textarea {
           font-size: 16px !important;
