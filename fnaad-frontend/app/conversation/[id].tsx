@@ -1731,6 +1731,7 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
           </View>
         </View>
       </View>
+      {!layout.isDesktop && Platform.OS === "web" && <View style={styles.mobileHeaderSpacer} />}
 
       <OrderTimeline status={conversation.status} colors={colors} styles={styles} />
 
@@ -2738,7 +2739,16 @@ function createStyles(
       borderRightWidth: layout.isTablet ? 1 : 0,
       borderColor: colors.border,
     },
-    stickyHeader: { flexShrink: 0, zIndex: 20, elevation: 4, backgroundColor: colors.surface, ...(Platform.OS === "web" ? { position: "sticky" as any, top: 0 } : {}) },
+    stickyHeader: {
+      flexShrink: 0,
+      zIndex: 20,
+      elevation: 4,
+      backgroundColor: colors.surface,
+      ...(Platform.OS === "web" && !layout.isDesktop
+        ? { position: "fixed" as any, top: 0, left: 0, right: 0 }
+        : Platform.OS === "web" ? { position: "sticky" as any, top: 0 } : {}),
+    },
+    mobileHeaderSpacer: { height: 108, flexShrink: 0 },
     messageArea: { flex: 1, minHeight: 0, position: "relative", overflow: "hidden" },
     listContent: { paddingHorizontal: horizontalMessagePadding, paddingTop: layout.isTablet ? 18 : 12, paddingBottom: 12 },
     emptyListContent: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: horizontalMessagePadding },
