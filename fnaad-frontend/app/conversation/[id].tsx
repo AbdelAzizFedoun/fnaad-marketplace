@@ -1708,7 +1708,7 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior="padding"
+      behavior={Platform.OS === "web" ? undefined : "padding"}
       keyboardVerticalOffset={Platform.OS === "ios" ? insets.top : 0}
     >
       <View style={styles.desktopShell}>
