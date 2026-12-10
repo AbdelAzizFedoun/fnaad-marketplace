@@ -1714,20 +1714,21 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
       <View style={styles.desktopShell}>
       {layout.isDesktop && <DesktopInbox activeId={Number(id)} colors={colors} />}
       <View style={styles.workspace}>
-      <ConversationHeader
-        conversation={conversation}
-        isCustomer={isCustomer}
-        colors={colors}
-        topInset={insets.top}
-        onMenuPress={() => setMenuVisible(true)}
-        onCall={startInAppCall}
-      />
-
-      <View style={styles.subHeader}>
-        <Text style={styles.headerStatus}>{t(conversation.status)}</Text>
-        <View style={styles.onlineRow}>
-          <View style={[styles.onlineDot, { backgroundColor: conversation.other_user_online ? SUCCESS : colors.textMuted }]} />
-          <Text style={styles.onlineText}>{conversation.other_user_online ? t("online") : t("offline")}</Text>
+      <View style={styles.stickyHeader}>
+        <ConversationHeader
+          conversation={conversation}
+          isCustomer={isCustomer}
+          colors={colors}
+          topInset={insets.top}
+          onMenuPress={() => setMenuVisible(true)}
+          onCall={startInAppCall}
+        />
+        <View style={styles.subHeader}>
+          <Text style={styles.headerStatus}>{t(conversation.status)}</Text>
+          <View style={styles.onlineRow}>
+            <View style={[styles.onlineDot, { backgroundColor: conversation.other_user_online ? SUCCESS : colors.textMuted }]} />
+            <Text style={styles.onlineText}>{conversation.other_user_online ? t("online") : t("offline")}</Text>
+          </View>
         </View>
       </View>
 
@@ -2737,7 +2738,8 @@ function createStyles(
       borderRightWidth: layout.isTablet ? 1 : 0,
       borderColor: colors.border,
     },
-    messageArea: { flex: 1, position: "relative", overflow: "hidden" },
+    stickyHeader: { flexShrink: 0, zIndex: 20, elevation: 4, backgroundColor: colors.surface, ...(Platform.OS === "web" ? { position: "sticky" as any, top: 0 } : {}) },
+    messageArea: { flex: 1, minHeight: 0, position: "relative", overflow: "hidden" },
     listContent: { paddingHorizontal: horizontalMessagePadding, paddingTop: layout.isTablet ? 18 : 12, paddingBottom: 12 },
     emptyListContent: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: horizontalMessagePadding },
     subHeader: {
