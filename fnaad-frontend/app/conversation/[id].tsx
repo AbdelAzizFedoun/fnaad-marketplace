@@ -2010,6 +2010,19 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
         </View>
       )}
 
+      <View style={styles.keyboardPinnedHeader}>
+        <Ionicons name="person-circle-outline" size={24} color={colors.accent} />
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.keyboardPinnedName, { color: colors.text }]} numberOfLines={1}>
+            {isCustomer ? conversation.artist_name : conversation.customer_username}
+          </Text>
+          <Text style={[styles.keyboardPinnedStatus, { color: colors.textMuted }]}>
+            {conversation.other_user_online ? t("online") : t("offline")}
+          </Text>
+        </View>
+        <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.textMuted} />
+      </View>
+
       <View style={styles.inputRow}>
         <Pressable style={styles.attachBtn} hitSlop={8} onPress={() => setAttachVisible(true)} accessibilityRole="button" accessibilityLabel="Attach a photo or file">
           <Ionicons name="add-circle-outline" size={26} color={colors.textMuted} />
@@ -2876,6 +2889,9 @@ function createStyles(
       color: colors.text, fontSize: 12, marginTop: 10, marginBottom: 10, minHeight: 60, textAlignVertical: "top",
     },
     inputRow: { flexDirection: "row", paddingHorizontal: layout.isTablet ? 16 : 10, paddingTop: 8, paddingBottom: Math.max(8, bottomInset), minHeight: 60, borderTopWidth: 1, borderTopColor: colors.border, alignItems: "flex-end", backgroundColor: colors.surface, gap: 6 },
+    keyboardPinnedHeader: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 7, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface },
+    keyboardPinnedName: { fontSize: 13, fontWeight: "700" },
+    keyboardPinnedStatus: { fontSize: 10, marginTop: 1 },
     voiceRecordingBar: { flexDirection: "row", alignItems: "center", marginHorizontal: layout.isTablet ? 16 : 10, marginBottom: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, backgroundColor: DANGER, gap: 10 },
     voiceRecordingPulse: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.2)" },
     voiceRecordingCopy: { flex: 1 },
