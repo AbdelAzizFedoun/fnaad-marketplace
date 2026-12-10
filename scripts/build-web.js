@@ -76,6 +76,16 @@ if (fs.existsSync(indexHtmlPath)) {
         flex: 1;
       }
       @media screen and (max-width: 767px) {
+        #conversation-header {
+          position: fixed !important;
+          top: 0 !important;
+          left: 0 !important;
+          right: 0 !important;
+          width: 100% !important;
+          z-index: 9999 !important;
+        }
+      }
+      @media screen and (max-width: 767px) {
         input, select, textarea {
           font-size: 16px !important;
         }

@@ -1714,7 +1714,7 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
       <View style={styles.desktopShell}>
       {layout.isDesktop && <DesktopInbox activeId={Number(id)} colors={colors} />}
       <View style={styles.workspace}>
-      <View style={styles.stickyHeader}>
+      <View nativeID="conversation-header" style={styles.stickyHeader}>
         <ConversationHeader
           conversation={conversation}
           isCustomer={isCustomer}
