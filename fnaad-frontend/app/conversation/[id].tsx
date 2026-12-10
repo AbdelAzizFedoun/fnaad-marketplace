@@ -1714,7 +1714,7 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
       <View style={styles.desktopShell}>
       {layout.isDesktop && <DesktopInbox activeId={Number(id)} colors={colors} />}
       <View style={styles.workspace}>
-      <View nativeID="conversation-header" style={styles.stickyHeader}>
+      <View nativeID="conversation-header" style={[styles.stickyHeader, !layout.isDesktop && { display: "none" }]}>
         <ConversationHeader
           conversation={conversation}
           isCustomer={isCustomer}
@@ -1731,7 +1731,6 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
           </View>
         </View>
       </View>
-      {!layout.isDesktop && Platform.OS === "web" && <View style={styles.mobileHeaderSpacer} />}
 
       <OrderTimeline status={conversation.status} colors={colors} styles={styles} />
 
@@ -1870,6 +1869,25 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
       )}
 
       <View style={[styles.messageArea, { backgroundColor: CHAT_THEMES[chatTheme].background }]}>
+        {!layout.isDesktop && (
+          <View style={styles.mobileViewportHeader}>
+            <ConversationHeader
+              conversation={conversation}
+              isCustomer={isCustomer}
+              colors={colors}
+              topInset={insets.top}
+              onMenuPress={() => setMenuVisible(true)}
+              onCall={startInAppCall}
+            />
+            <View style={styles.subHeader}>
+              <Text style={styles.headerStatus}>{t(conversation.status)}</Text>
+              <View style={styles.onlineRow}>
+                <View style={[styles.onlineDot, { backgroundColor: conversation.other_user_online ? SUCCESS : colors.textMuted }]} />
+                <Text style={styles.onlineText}>{conversation.other_user_online ? t("online") : t("offline")}</Text>
+              </View>
+            </View>
+          </View>
+        )}
         <MessageWallpaper theme={CHAT_THEMES[chatTheme]} />
         <FlatList
           ref={flatListRef}
@@ -2752,7 +2770,8 @@ function createStyles(
     },
     mobileHeaderSpacer: { height: 108, flexShrink: 0 },
     messageArea: { flex: 1, minHeight: 0, position: "relative", overflow: "hidden" },
-    listContent: { paddingHorizontal: horizontalMessagePadding, paddingTop: layout.isTablet ? 18 : 12, paddingBottom: 12 },
+    mobileViewportHeader: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 30, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
+    listContent: { paddingHorizontal: horizontalMessagePadding, paddingTop: layout.isTablet ? 18 : 104, paddingBottom: 12 },
     emptyListContent: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: horizontalMessagePadding },
     subHeader: {
       flexDirection: "row", justifyContent: "space-between", alignItems: "center",
