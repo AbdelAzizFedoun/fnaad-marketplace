@@ -160,7 +160,7 @@ export default function TabsLayout() {
         name="profile"
         options={{
           title: t("Profile") || "Profile",
-          href: undefined,
+          href: null,
           tabBarIcon: ({ focused, color }) => (
             <TabBarIcon activeIcon="person" inactiveIcon="person-outline" focused={focused} color={color} />
           ),
