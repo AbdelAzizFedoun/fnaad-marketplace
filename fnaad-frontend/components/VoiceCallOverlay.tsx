@@ -164,13 +164,30 @@ export default function VoiceCallOverlay({
                   <CallButton icon="call" label={t("voiceCallAnswer")} color="#39835A" size={actionSize} textColor={colors.text} onPress={onAccept} />
                 </>
               ) : terminal ? (
-                <CallButton icon="close" label={t("voiceCallClose")} color={colors.surface} iconColor={colors.text} size={actionSize} textColor={colors.text} onPress={onDismiss} />
+                <CallButton
+                  icon={phase === "error" ? "chatbubble-ellipses-outline" : "close"}
+                  label={phase === "error" ? t("voiceCallBackToChat") : t("voiceCallClose")}
+                  color={colors.surface}
+                  iconColor={colors.text}
+                  size={actionSize}
+                  textColor={colors.text}
+                  onPress={onDismiss}
+                />
               ) : (
                 <>
                   {(phase === "connected" || phase === "connecting") && (
                     <>
                       <CallButton icon={muted ? "mic-off" : "mic"} label={muted ? t("voiceCallUnmute") : t("voiceCallMute")} color={colors.surface} iconColor={colors.text} size={actionSize} textColor={colors.text} onPress={onToggleMute} />
-                      <CallButton icon={speaker ? "volume-high" : "volume-mute"} label={speaker ? t("voiceCallSpeaker") : t("voiceCallEarpiece")} color={colors.surface} iconColor={colors.text} size={actionSize} textColor={colors.text} onPress={() => setSpeaker((value) => !value)} />
+                      <CallButton
+                        icon={speaker ? "volume-high" : "volume-mute"}
+                        label={speaker ? t("voiceCallSpeakerOn") : t("voiceCallSpeakerOff")}
+                        color={speaker ? colors.accent : colors.surface}
+                        iconColor={speaker ? colors.accentText : colors.text}
+                        selected={speaker}
+                        size={actionSize}
+                        textColor={colors.text}
+                        onPress={() => setSpeaker((value) => !value)}
+                      />
                     </>
                   )}
                   <CallButton icon="call" label={t("voiceCallEnd")} color="#B0524F" size={actionSize} textColor={colors.text} onPress={onEnd} />
@@ -191,14 +208,16 @@ function CallButton({
   iconColor = "#FFFFFF",
   size,
   textColor,
+  selected = false,
   onPress,
 }: {
-  icon: "close" | "call" | "mic" | "mic-off" | "volume-high" | "volume-mute";
+  icon: "close" | "call" | "mic" | "mic-off" | "volume-high" | "volume-mute" | "chatbubble-ellipses-outline";
   label: string;
   color: string;
   iconColor?: string;
   size: number;
   textColor: string;
+  selected?: boolean;
   onPress: () => void;
 }) {
   return (
@@ -207,6 +226,7 @@ function CallButton({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ selected }}
     >
       <View style={[styles.actionIcon, { width: size, height: size, borderRadius: size / 2, backgroundColor: color }]}>
         <Ionicons name={icon} size={24} color={iconColor} />
