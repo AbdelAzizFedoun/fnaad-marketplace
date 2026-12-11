@@ -851,6 +851,20 @@ export default function ConversationScreen() {
   const insets = useSafeAreaInsets();
   const styles = createStyles(colors, layout, insets.top, insets.bottom);
 
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    const html = document.documentElement;
+    const body = document.body;
+    const previousHtmlOverflow = html.style.overflow;
+    const previousBodyOverflow = body.style.overflow;
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    return () => {
+      html.style.overflow = previousHtmlOverflow;
+      body.style.overflow = previousBodyOverflow;
+    };
+  }, []);
+
   const [conversation, setConversation] = useState<ConversationData | null>(null);
   const [loading, setLoading] = useState(true);
   const [text, setText] = useState("");
@@ -1707,6 +1721,7 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
 
   return (
     <KeyboardAvoidingView
+      nativeID="conversation-screen"
       style={styles.container}
       behavior={Platform.OS === "web" ? undefined : "padding"}
       keyboardVerticalOffset={Platform.OS === "ios" ? insets.top : 0}

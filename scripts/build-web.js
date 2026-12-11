@@ -76,6 +76,12 @@ if (fs.existsSync(indexHtmlPath)) {
         flex: 1;
       }
       @media screen and (max-width: 767px) {
+        #conversation-screen {
+          height: 100dvh !important;
+          min-height: 100dvh !important;
+          max-height: 100dvh !important;
+          overflow: hidden !important;
+        }
         #conversation-header {
           position: fixed !important;
           top: 0 !important;
