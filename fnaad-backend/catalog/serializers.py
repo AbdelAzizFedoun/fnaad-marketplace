@@ -127,12 +127,17 @@ class ProductSerializer(serializers.ModelSerializer):
         read_only_fields = ["status", "public_slug", "public_url", "created_at", "is_sold", "sold_at", "copy_of", "copy_confidence", "flagged_as_copy", "rejection_reason", "passport_token", "originality_evidence_count"]
 
     def get_originality_evidence_count(self, obj):
+        annotated = getattr(obj, "annotated_originality_evidence_count", None)
+        if annotated is not None:
+            return annotated
         try:
             return obj.creation_evidence.count()
         except Exception:
             return 0
 
     def get_average_rating(self, obj):
+        if hasattr(obj, "annotated_avg_rating"):
+            return round(float(obj.annotated_avg_rating), 1) if obj.annotated_avg_rating is not None else None
         try:
             reviews = obj.reviews.all()
             if not reviews:
@@ -142,22 +147,46 @@ class ProductSerializer(serializers.ModelSerializer):
             return None
 
     def get_review_count(self, obj):
+        annotated = getattr(obj, "annotated_review_count", None)
+        if annotated is not None:
+            return annotated
         try:
             return obj.reviews.count()
         except Exception:
             return 0
 
     def get_like_count(self, obj):
+        annotated = getattr(obj, "annotated_like_count", None)
+        if annotated is not None:
+            return annotated
         try:
             return obj.favorited_by.count()
         except Exception:
             return 0
 
     def get_comment_count(self, obj):
+        annotated = getattr(obj, "annotated_comment_count", None)
+        if annotated is not None:
+            return annotated
         try:
             return obj.comments.count()
         except Exception:
             return 0
+
+
+class PublicProductSerializer(ProductSerializer):
+    """Public-facing product serializer without private artist contact/payment numbers."""
+
+    class Meta(ProductSerializer.Meta):
+        fields = [
+            field
+            for field in ProductSerializer.Meta.fields
+            if field not in {
+                "artist_phone",
+                "artist_mobile_money_number",
+                "artist_mobile_money_provider",
+            }
+        ]
 
 
 class CreationEvidenceSerializer(serializers.ModelSerializer):
@@ -199,6 +228,21 @@ class MessageSerializer(serializers.ModelSerializer):
             "image", "document", "audio", "reply_to", "reply_to_id", "reactions", "read", "created_at", "edited_at", "is_forwarded",
         ]
         read_only_fields = ["sender", "conversation", "edited_at", "is_forwarded"]
+
+    def validate(self, attrs):
+        message_type = attrs.get("message_type", getattr(self.instance, "message_type", Message.TYPE_TEXT))
+        text = (attrs.get("text") or "").strip()
+        has_media = any(attrs.get(field) for field in ("image", "document", "audio"))
+        has_location = attrs.get("latitude") is not None and attrs.get("longitude") is not None
+        if message_type == Message.TYPE_TEXT and not text:
+            raise serializers.ValidationError({"text": "Message text cannot be empty."})
+        if message_type == Message.TYPE_LOCATION and not has_location:
+            raise serializers.ValidationError({"latitude": "Location coordinates are required."})
+        if message_type in {Message.TYPE_IMAGE, Message.TYPE_DOCUMENT, Message.TYPE_AUDIO} and not has_media:
+            raise serializers.ValidationError({"message_type": "The selected message type requires an attachment."})
+        if message_type not in {Message.TYPE_TEXT, Message.TYPE_LOCATION, Message.TYPE_IMAGE, Message.TYPE_DOCUMENT, Message.TYPE_AUDIO}:
+            raise serializers.ValidationError({"message_type": "Unsupported message type."})
+        return attrs
 
     def get_map_url(self, obj):
         """A Google Maps link for a location message.
@@ -676,6 +720,27 @@ class ArtistStudioStoryCommentSerializer(serializers.ModelSerializer):
 
 class ArtistStudioStoryViewSerializer(serializers.Serializer):
     viewer_key = serializers.CharField(min_length=16, max_length=64)
+
+
+class FeaturedArtistSerializer(serializers.ModelSerializer):
+    """Lightweight public artist card for the Home featured-artists rail."""
+
+    region_display = serializers.CharField(source="get_region_display", read_only=True)
+    approved_product_count = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = ArtistProfile
+        fields = [
+            "id",
+            "brand_name",
+            "avatar",
+            "region",
+            "region_display",
+            "is_verified",
+            "is_artist_of_week",
+            "artist_of_week_note",
+            "approved_product_count",
+        ]
 
 
 class ArtistPublicSerializer(serializers.ModelSerializer):

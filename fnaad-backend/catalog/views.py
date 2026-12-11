@@ -7,7 +7,7 @@ from rest_framework import serializers as drf_serializers
 from rest_framework.pagination import PageNumberPagination
 from django.shortcuts import render, get_object_or_404
 from django.contrib.auth import get_user_model
-from django.db import models
+from django.db import connection, models
 from django.db import transaction
 from django.db.models.deletion import ProtectedError
 from django.utils import timezone
@@ -18,9 +18,9 @@ from datetime import timedelta
 from .models import Product, ProductImage, Conversation, Message, MessageReaction, Favorite, Review, CommissionRequest, CommissionResponse, SiteSettings, ProductModerationEvent, CreationEvidence, SpotlightFeature, VoiceCall, VoiceCallSignal, UserReport
 from social.models import Comment
 from social.models import Comment, Like
-from .serializers import ProductSerializer, ProductImageSerializer, ConversationSerializer, MessageSerializer, FavoriteSerializer, ProductCommentSerializer, ReviewSerializer, CommissionRequestSerializer, CommissionResponseSerializer, CustomerProfileSerializer, SiteSettingsSerializer, AdminArtistSerializer, ArtistPublicSerializer, ArtistPrivateSerializer
+from .serializers import ProductSerializer, PublicProductSerializer, ProductImageSerializer, ConversationSerializer, MessageSerializer, FavoriteSerializer, ProductCommentSerializer, ReviewSerializer, CommissionRequestSerializer, CommissionResponseSerializer, CustomerProfileSerializer, SiteSettingsSerializer, AdminArtistSerializer, FeaturedArtistSerializer, ArtistPublicSerializer, ArtistPrivateSerializer
 from .models import Product
-from django.db.models import Avg, Count, Exists, OuterRef, Subquery
+from django.db.models import Avg, Count, Exists, OuterRef, Subquery, Value
 from django.db.models.functions import Coalesce
 
 from billing.models import Subscription
@@ -46,6 +46,7 @@ from accounts.models import (
     ArtistStudioStoryComment,
     ArtistStudioStoryLike,
     ArtistStudioStoryView,
+    Notification,
 )
 from .models import Product, ProductImage, Conversation, Message
 from .serializers import (
@@ -161,6 +162,13 @@ class StartArtistCallConversationView(drf_views.APIView):
         artist = get_object_or_404(ArtistProfile, pk=request.data.get("artist"), is_suspended=False)
         if artist.user_id == request.user.id:
             return Response({"detail": "You cannot call yourself."}, status=400)
+        blocked = Conversation.objects.filter(
+            direct_artist=artist,
+            customer=request.user,
+            blocked_by__isnull=False,
+        ).first()
+        if blocked:
+            return Response({"detail": "This conversation is blocked."}, status=status.HTTP_403_FORBIDDEN)
         conversation, created = Conversation.objects.get_or_create(direct_artist=artist, customer=request.user, defaults={"status": Conversation.STATUS_NEGOTIATING})
         return Response({"id": conversation.id, "created": created}, status=201 if created else 200)
 
@@ -169,40 +177,127 @@ def conversation_artist_id(conversation):
     return conversation_artist_profile(conversation).id
 
 
+def annotate_product_metrics(queryset):
+    """Prefetch product images/artist and annotate counts via correlated subqueries."""
+    evidence_counts = (
+        CreationEvidence.objects.filter(product_id=OuterRef("pk"))
+        .values("product_id")
+        .annotate(total=Count("id"))
+        .values("total")
+    )
+    review_counts = (
+        Review.objects.filter(product_id=OuterRef("pk"))
+        .values("product_id")
+        .annotate(total=Count("id"))
+        .values("total")
+    )
+    review_averages = (
+        Review.objects.filter(product_id=OuterRef("pk"))
+        .values("product_id")
+        .annotate(avg=Avg("rating"))
+        .values("avg")
+    )
+    favorite_counts = (
+        Favorite.objects.filter(product_id=OuterRef("pk"))
+        .values("product_id")
+        .annotate(total=Count("id"))
+        .values("total")
+    )
+    comment_counts = (
+        Comment.objects.filter(product_id=OuterRef("pk"))
+        .values("product_id")
+        .annotate(total=Count("id"))
+        .values("total")
+    )
+    return (
+        queryset.select_related("artist", "artist__user")
+        .prefetch_related("images")
+        .annotate(
+            annotated_originality_evidence_count=Coalesce(
+                Subquery(evidence_counts, output_field=models.IntegerField()),
+                0,
+            ),
+            annotated_review_count=Coalesce(
+                Subquery(review_counts, output_field=models.IntegerField()),
+                0,
+            ),
+            annotated_avg_rating=Subquery(
+                review_averages,
+                output_field=models.FloatField(),
+            ),
+            annotated_like_count=Coalesce(
+                Subquery(favorite_counts, output_field=models.IntegerField()),
+                0,
+            ),
+            annotated_comment_count=Coalesce(
+                Subquery(comment_counts, output_field=models.IntegerField()),
+                0,
+            ),
+        )
+    )
+
+
+def count_unread_conversations(user):
+    """Count conversations where the latest message was sent by the other participant after last_read."""
+    latest_message_qs = Message.objects.filter(conversation_id=OuterRef("pk")).order_by("-created_at", "-id")
+    conversations = (
+        conversations_visible_to_user(user)
+        .select_related("product__artist", "direct_artist", "commission_response__artist")
+        .annotate(
+            latest_message_at=Subquery(latest_message_qs.values("created_at")[:1]),
+            latest_message_sender_id=Subquery(latest_message_qs.values("sender_id")[:1]),
+        )
+    )
+    artist_profile = get_artist_profile_for_user(user)
+    unread_count = 0
+    for conv in conversations:
+        if conv.latest_message_at is None or conv.latest_message_sender_id == user.id:
+            continue
+        is_artist_side = artist_profile is not None and conversation_artist_id(conv) == artist_profile.id
+        last_read = conv.artist_last_read_at if is_artist_side else conv.customer_last_read_at
+        if last_read is None or conv.latest_message_at > last_read:
+            unread_count += 1
+    return unread_count
+
+
+def expire_voice_call_if_stale(call, now=None):
+    """Expire ringing/accepted calls past their timeout and notify caller on missed rings."""
+    now = now or timezone.now()
+    timeout_base = call.created_at if call.status == VoiceCall.STATUS_RINGING else call.last_activity_at
+    timeout = 45 if call.status == VoiceCall.STATUS_RINGING else 60
+    if timeout_base >= now - timedelta(seconds=timeout):
+        return False
+    call.status = VoiceCall.STATUS_EXPIRED
+    call.save(update_fields=["status", "updated_at"])
+    call.signals.all().delete()
+    create_notification(
+        call.caller,
+        "Appel manqué",
+        f"{call.recipient.username} n'a pas répondu à votre appel.",
+        "voice_call_missed",
+        {"conversation_id": call.conversation_id, "call_id": call.id},
+    )
+    return True
+
+
 class ProductListView(generics.ListAPIView):
     """
     Public list of approved artworks — this is what React Native
     will call to display the main gallery.
     Supports optional ?region=<region_code>, ?category=<category_code>,
-    ?search=<text> (matches product title or artist brand name),
-    and ?sort=<newest|price_low|price_high|rating> (default: newest).
+    ?mood=<mood_code>, ?search=<text> (matches product title or artist brand name),
+    and ?sort=<newest|price_low|price_high|rating|popular> (default: newest).
     """
     pagination_class = StandardResultsPagination
-    serializer_class = ProductSerializer
+    serializer_class = PublicProductSerializer
 
     def get_queryset(self):
-        from django.utils import timezone
         now = timezone.now()
 
         queryset = Product.objects.filter(
             status=Product.STATUS_APPROVED,
             artist__is_suspended=False,
-        ).select_related(
-            # Pull artist + their user in one JOIN — avoids 1 query per product
-            "artist",
-            "artist__user",
-        ).prefetch_related(
-            # Load all images in a single grouped query
-            "images",
-            # Load reviews, favorites and comments in bulk
-            "reviews",
-            "favorited_by",
-            "comments",
-        )
-
-        now = timezone.now()
-        queryset = queryset.filter(
-            is_public_visible=True
+            is_public_visible=True,
         ).filter(
             models.Q(public_visibility_expires_at__isnull=True) | models.Q(public_visibility_expires_at__gte=now)
         )
@@ -217,7 +312,15 @@ class ProductListView(generics.ListAPIView):
 
         mood = self.request.query_params.get("mood")
         if mood:
-            queryset = queryset.filter(moods__contains=[mood])
+            if connection.vendor == "postgresql":
+                queryset = queryset.filter(moods__contains=[mood])
+            else:
+                matching_ids = [
+                    item.id
+                    for item in queryset.only("id", "moods")
+                    if isinstance(item.moods, list) and mood in item.moods
+                ]
+                queryset = queryset.filter(id__in=matching_ids)
 
         search = self.request.query_params.get("search")
         if search:
@@ -225,10 +328,7 @@ class ProductListView(generics.ListAPIView):
                 models.Q(title__icontains=search) | models.Q(artist__brand_name__icontains=search)
             )
 
-        queryset = queryset.annotate(
-            avg_rating=Coalesce(Avg("reviews__rating"), 0.0),
-            fav_count=Count("favorited_by", distinct=True),
-        )
+        queryset = annotate_product_metrics(queryset)
 
         sort = self.request.query_params.get("sort", "newest")
         if sort == "price_low":
@@ -236,9 +336,12 @@ class ProductListView(generics.ListAPIView):
         elif sort == "price_high":
             queryset = queryset.order_by("-price_xaf")
         elif sort == "rating":
-            queryset = queryset.order_by("-avg_rating", "-created_at")
+            queryset = queryset.order_by(
+                Coalesce("annotated_avg_rating", Value(0.0, output_field=models.FloatField())).desc(),
+                "-created_at",
+            )
         elif sort == "popular":
-            queryset = queryset.order_by("-fav_count", "-created_at")
+            queryset = queryset.order_by("-annotated_like_count", "-created_at")
         else:
             queryset = queryset.order_by("-created_at")
 
@@ -249,11 +352,11 @@ class SpotlightListView(generics.ListAPIView):
     """Active artist- and admin-approved 24-hour showcase stories."""
     permission_classes = [permissions.AllowAny]
     pagination_class = None
-    serializer_class = ProductSerializer
+    serializer_class = PublicProductSerializer
 
     def get_queryset(self):
         now = timezone.now()
-        return Product.objects.filter(
+        queryset = Product.objects.filter(
             status=Product.STATUS_APPROVED,
             is_public_visible=True,
             artist__is_suspended=False,
@@ -261,10 +364,11 @@ class SpotlightListView(generics.ListAPIView):
             spotlight_feature__admin_approved=True,
             spotlight_feature__starts_at__lte=now,
             spotlight_feature__expires_at__gt=now,
-        ).select_related("artist", "artist__user").prefetch_related("images").annotate(
-            avg_rating=Coalesce(Avg("reviews__rating"), 0.0),
-            delivered_review_count=Count("reviews", distinct=True),
-        ).order_by("-avg_rating", "-delivered_review_count")[:5]
+        )
+        return annotate_product_metrics(queryset).order_by(
+            Coalesce("annotated_avg_rating", Value(0.0, output_field=models.FloatField())).desc(),
+            "-annotated_review_count",
+        )[:5]
 
     def list(self, request, *args, **kwargs):
         response = super().list(request, *args, **kwargs)
@@ -553,12 +657,18 @@ class ProductDetailView(generics.RetrieveAPIView):
     Public (approved) products are visible to everyone.
     The owning artist can also view their own product regardless of status
     (needed so they can load it into the edit screen even if pending/rejected).
+    Anonymous visitors receive PublicProductSerializer so artist phone and
+    Mobile Money numbers stay protected behind authentication.
     """
-    serializer_class = ProductSerializer
     permission_classes = [permissions.AllowAny]
 
+    def get_serializer_class(self):
+        if self.request.user and self.request.user.is_authenticated:
+            return ProductSerializer
+        return PublicProductSerializer
+
     def get_queryset(self):
-        return Product.objects.all()
+        return annotate_product_metrics(Product.objects.all())
 
     def get_object(self):
         obj = super().get_object()
@@ -803,24 +913,47 @@ class ActiveVoiceCallView(drf_views.APIView):
             return Response(None)
 
         now = timezone.now()
-        timeout_base = call.created_at if call.status == VoiceCall.STATUS_RINGING else call.last_activity_at
-        timeout = 45 if call.status == VoiceCall.STATUS_RINGING else 60
-        if timeout_base < now - timedelta(seconds=timeout):
-            call.status = VoiceCall.STATUS_EXPIRED
-            call.save(update_fields=["status", "updated_at"])
-            call.signals.all().delete()
-            create_notification(
-                call.caller,
-                "Appel manqué",
-                f"{call.recipient.username} n'a pas répondu à votre appel.",
-                "voice_call_missed",
-                {"conversation_id": call.conversation_id, "call_id": call.id},
-            )
+        if expire_voice_call_if_stale(call, now=now):
             return Response(None)
 
         if call.status == VoiceCall.STATUS_ACCEPTED and call.last_activity_at < now - timedelta(seconds=10):
             VoiceCall.objects.filter(pk=call.pk).update(last_activity_at=now)
-        return Response(VoiceCallSerializer(call).data)
+        return Response(VoiceCallSerializer(call, context={"request": request}).data)
+
+
+class ActivitySummaryView(drf_views.APIView):
+    """Consolidated polling endpoint for tab badges and incoming web calls."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        now = timezone.now()
+        ringing_calls = list(
+            VoiceCall.objects.filter(
+                recipient=request.user,
+                status=VoiceCall.STATUS_RINGING,
+            )
+            .select_related("caller", "recipient", "caller__artist_profile", "recipient__artist_profile")
+            .order_by("-created_at")
+        )
+        active_incoming_calls = [
+            call for call in ringing_calls if not expire_voice_call_if_stale(call, now=now)
+        ]
+        unread_notifications = Notification.objects.filter(
+            user=request.user,
+            is_read=False,
+        ).count()
+        unread_messages = count_unread_conversations(request.user)
+
+        return Response({
+            "unread_notifications": unread_notifications,
+            "unread_messages": unread_messages,
+            "incoming_calls": VoiceCallSerializer(
+                active_incoming_calls,
+                many=True,
+                context={"request": request},
+            ).data,
+        })
 
 
 class VoiceCallStatusView(drf_views.APIView):
@@ -966,7 +1099,11 @@ class ToggleMessageReactionView(generics.GenericAPIView):
     """Add, replace, or remove the current user's reaction on a message."""
 
     permission_classes = [permissions.IsAuthenticated]
-    allowed_emojis = {"❤️", "👍", "😂", "😮", "😢", "🙏"}
+    allowed_emojis = {
+        "👍", "❤️", "😂", "😮", "😢", "🙏", "🔥", "🎉", "👏", "💯", "✨", "👀",
+        "😍", "🥰", "🤩", "🥳", "😎", "🤝", "🙌", "💪", "🚀", "⭐", "💔", "🤔",
+        "🤐", "😴", "🙄", "😇", "🤫", "🫡",
+    }
 
     def post(self, request, pk):
         emoji = str(request.data.get("emoji", "")).strip()
@@ -1051,12 +1188,14 @@ class ConversationMessagesDeleteView(generics.GenericAPIView):
             return Response({"deleted_count": count, "delete_type": "me"}, status=status.HTTP_200_OK)
 
         messages = messages.filter(sender=request.user)
-        # Django does not delete files when a FileField row is deleted.
+        # Keep shared forwarded files alive; Django does not delete files when a FileField row is deleted.
         for message in messages:
-            if message.image:
+            if message.image and not Message.objects.filter(image=message.image.name).exclude(id=message.id).exists():
                 message.image.delete(save=False)
-            if message.document:
+            if message.document and not Message.objects.filter(document=message.document.name).exclude(id=message.id).exists():
                 message.document.delete(save=False)
+            if message.audio and not Message.objects.filter(audio=message.audio.name).exclude(id=message.id).exists():
+                message.audio.delete(save=False)
 
         deleted_count, _ = messages.delete()
         return Response({"deleted_count": deleted_count, "delete_type": "everyone"}, status=status.HTTP_200_OK)
@@ -1240,7 +1379,7 @@ class MyProductsListView(generics.ListAPIView):
         artist_profile = get_artist_profile_for_user(self.request.user)
         if artist_profile is None:
             return Product.objects.none()
-        return Product.objects.filter(artist=artist_profile).order_by("-created_at")
+        return annotate_product_metrics(Product.objects.filter(artist=artist_profile)).order_by("-created_at")
 
 
 class UnreadMessageCountView(generics.GenericAPIView):
@@ -1251,26 +1390,7 @@ class UnreadMessageCountView(generics.GenericAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, *args, **kwargs):
-        user = request.user
-        conversations = conversations_visible_to_user(user)
-        artist_profile = get_artist_profile_for_user(user)
-
-        unread_count = 0
-        for conv in conversations:
-            is_artist_side = artist_profile is not None and conversation_artist_id(conv) == artist_profile.id
-            last_read = conv.artist_last_read_at if is_artist_side else conv.customer_last_read_at
-            last_message = conv.messages.order_by("-created_at").first()
-
-            if last_message is None:
-                continue
-            if last_message.sender_id == user.id:
-                continue
-            if last_read is None:
-                unread_count += 1
-            elif last_message.created_at > last_read:
-                unread_count += 1
-
-        return Response({"unread_count": unread_count})
+        return Response({"unread_count": count_unread_conversations(request.user)})
 
 
 class MarkConversationReadView(generics.UpdateAPIView):
@@ -1378,14 +1498,15 @@ class ArtistProductsListView(generics.ListAPIView):
     or if the artist has no subscription at all.
     """
     pagination_class = StandardResultsPagination
-    serializer_class = ProductSerializer
+    serializer_class = PublicProductSerializer
     permission_classes = [permissions.AllowAny]
 
     def get_queryset(self):
-        from django.utils import timezone
         artist_id = self.kwargs["artist_id"]
         now = timezone.now()
-        base_qs = Product.objects.filter(artist_id=artist_id, status=Product.STATUS_APPROVED)
+        base_qs = annotate_product_metrics(
+            Product.objects.filter(artist_id=artist_id, status=Product.STATUS_APPROVED)
+        ).order_by("-created_at")
 
         if self.request.user.is_authenticated:
             artist_profile = get_artist_profile_for_user(self.request.user)
@@ -2179,6 +2300,61 @@ class SiteSettingsView(generics.RetrieveUpdateAPIView):
 
     def get_object(self):
         return SiteSettings.get_solo()
+
+class PublicArtistListView(generics.ListAPIView):
+    """Public featured artists list across the entire approved catalog."""
+
+    serializer_class = FeaturedArtistSerializer
+    permission_classes = [permissions.AllowAny]
+    pagination_class = None
+
+    def get_queryset(self):
+        now = timezone.now()
+        approved_products = (
+            Product.objects.filter(
+                artist_id=OuterRef("pk"),
+                status=Product.STATUS_APPROVED,
+                is_public_visible=True,
+            )
+            .filter(
+                models.Q(public_visibility_expires_at__isnull=True)
+                | models.Q(public_visibility_expires_at__gte=now)
+            )
+            .values("artist_id")
+            .annotate(total=Count("id"))
+            .values("total")
+        )
+        queryset = (
+            ArtistProfile.objects.filter(
+                is_suspended=False,
+                user__is_active=True,
+                user__is_paused=False,
+            )
+            .annotate(
+                approved_product_count=Coalesce(
+                    Subquery(approved_products, output_field=models.IntegerField()),
+                    0,
+                )
+            )
+            .filter(approved_product_count__gt=0)
+        )
+        region = self.request.query_params.get("region")
+        if region:
+            queryset = queryset.filter(region=region)
+
+        try:
+            limit = int(self.request.query_params.get("limit", 12))
+        except (TypeError, ValueError):
+            limit = 12
+        limit = max(1, min(limit, 24))
+
+        return queryset.order_by(
+            "-is_artist_of_week",
+            "-is_verified",
+            "-approved_product_count",
+            "-created_at",
+        )[:limit]
+
 
 class ArtistProfileDetailView(generics.RetrieveAPIView):
     """
