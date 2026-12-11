@@ -111,6 +111,21 @@ export default function VoiceCallOverlay({
       <View style={[styles.backdrop, { backgroundColor: colors.background }]}>
         {remoteStream && <VoiceCallAudio stream={remoteStream} accessibilityLabel={t("voiceCallRemoteAudio")} />}
         <SafeAreaView style={styles.safeArea}>
+          <View style={styles.topBar}>
+            <View style={styles.topBarTitle}>
+              <Ionicons name="call-outline" size={18} color={colors.accent} />
+              <Text style={[styles.topBarText, { color: colors.text }]}>FNAAD Call</Text>
+            </View>
+            <Pressable
+              onPress={terminal ? onDismiss : onEnd}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel={terminal ? t("voiceCallClose") : t("voiceCallEnd")}
+              style={styles.topBarClose}
+            >
+              <Ionicons name="close" size={22} color={colors.textMuted} />
+            </Pressable>
+          </View>
           <ScrollView contentContainerStyle={styles.content} bounces={false}>
             <View style={styles.identity}>
               <Animated.View
@@ -221,6 +236,10 @@ function CallButton({
 const styles = StyleSheet.create({
   backdrop: { flex: 1 },
   safeArea: { flex: 1 },
+  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18, paddingVertical: 10 },
+  topBarTitle: { flexDirection: "row", alignItems: "center", gap: 8 },
+  topBarText: { fontSize: 15, fontWeight: "700" },
+  topBarClose: { padding: 4 },
   content: {
     flexGrow: 1,
     alignItems: "center",
