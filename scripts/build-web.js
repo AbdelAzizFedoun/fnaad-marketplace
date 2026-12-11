@@ -103,13 +103,23 @@ if (fs.existsSync(indexHtmlPath)) {
       }
       @media screen and (min-width: 768px) {
         #conversation-header {
-          position: sticky !important;
-          top: 0 !important;
+          position: fixed !important;
+          top: 16px !important;
+          left: 16px !important;
+          right: 16px !important;
+          width: auto !important;
+          max-width: 860px !important;
+          margin: 0 auto !important;
           z-index: 9999 !important;
         }
         #conversation-composer {
-          position: sticky !important;
+          position: fixed !important;
+          left: 16px !important;
+          right: 16px !important;
           bottom: 0 !important;
+          width: auto !important;
+          max-width: 860px !important;
+          margin: 0 auto !important;
           z-index: 9998 !important;
         }
       }
