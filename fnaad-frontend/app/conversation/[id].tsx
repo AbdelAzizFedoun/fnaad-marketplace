@@ -2771,8 +2771,8 @@ function createStyles(
     mobileHeaderSpacer: { height: 108, flexShrink: 0 },
     messageArea: { flex: 1, minHeight: 0, position: "relative", overflow: "hidden" },
     mobileViewportHeader: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 30, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
-    listContent: { paddingHorizontal: horizontalMessagePadding, paddingTop: layout.isTablet ? 18 : 104, paddingBottom: 12 },
-    emptyListContent: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: horizontalMessagePadding },
+    listContent: { paddingHorizontal: horizontalMessagePadding, paddingTop: layout.isTablet ? 18 : 104, paddingBottom: 120 },
+    emptyListContent: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: horizontalMessagePadding, paddingBottom: 120 },
     subHeader: {
       flexDirection: "row", justifyContent: "space-between", alignItems: "center",
       paddingHorizontal: 16, paddingTop: 6, paddingBottom: 6,
