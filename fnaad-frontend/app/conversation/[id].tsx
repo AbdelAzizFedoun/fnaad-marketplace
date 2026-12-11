@@ -1870,7 +1870,7 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
 
       <View style={[styles.messageArea, { backgroundColor: CHAT_THEMES[chatTheme].background }]}>
         {!layout.isDesktop && (
-          <View style={styles.mobileViewportHeader}>
+          <View nativeID="conversation-mobile-header" style={styles.mobileViewportHeader}>
             <ConversationHeader
               conversation={conversation}
               isCustomer={isCustomer}

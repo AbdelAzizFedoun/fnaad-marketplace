@@ -84,6 +84,22 @@ if (fs.existsSync(indexHtmlPath)) {
           width: 100% !important;
           z-index: 9999 !important;
         }
+        #conversation-mobile-header {
+          position: fixed !important;
+          top: 0 !important;
+          left: 0 !important;
+          right: 0 !important;
+          width: 100% !important;
+          z-index: 10000 !important;
+        }
+        #conversation-composer {
+          position: fixed !important;
+          left: 0 !important;
+          right: 0 !important;
+          bottom: 0 !important;
+          width: 100% !important;
+          z-index: 10001 !important;
+        }
       }
       @media screen and (min-width: 768px) {
         #conversation-header {
