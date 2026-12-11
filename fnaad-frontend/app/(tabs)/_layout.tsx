@@ -5,10 +5,14 @@ import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
 import { useLanguage } from "../../context/LanguageContext";
 import TabBarIcon from "../../components/TabBarIcon";
-import React, { useState, useCallback, useEffect, useRef } from "react";
-import { getActiveVoiceCall, getMyConversations, getNotifications, getUnreadMessageCount } from "../../services/api";
+import React, { useState, useCallback, useEffect } from "react";
 import { useFocusEffect } from "expo-router";
 import { subscribeAppDataRefresh } from "../../services/appRefresh";
+import {
+  fetchActivitySummary,
+  resetActivitySummaryCache,
+  subscribeActivitySummary,
+} from "../../services/activitySummary";
 
 export default function TabsLayout() {
   const { user } = useAuth();
@@ -22,64 +26,59 @@ export default function TabsLayout() {
   const [unreadMessageCount, setUnreadMessageCount] = useState(0);
   const [incomingCallCount, setIncomingCallCount] = useState(0);
 
-  const loadUnreadCount = useCallback(() => {
-    if (user) {
-      getNotifications()
-        .then((res) => {
-          const count = res.data.filter((n: any) => !n.is_read).length;
-          setUnreadCount(count);
-        })
-        .catch(() => undefined);
-    }
-  }, [user]);
-
-  const loadUnreadMessageCount = useCallback(() => {
-    if (user) {
-      getUnreadMessageCount()
-        .then((res) => {
-          setUnreadMessageCount(res.data.unread_count || 0);
-        })
-        .catch(() => undefined);
-    }
-  }, [user]);
-
-  const incomingCallBusy = useRef(false);
-  const loadIncomingCallCount = useCallback(() => {
+  const loadActivitySummary = useCallback((force = false) => {
     if (!user) {
+      resetActivitySummaryCache();
+      setUnreadCount(0);
+      setUnreadMessageCount(0);
       setIncomingCallCount(0);
       return;
     }
-    // Skip if the previous poll is still running so slow responses never pile up.
-    if (incomingCallBusy.current) return;
-    incomingCallBusy.current = true;
-    getMyConversations()
-      .then(async (response) => {
-        const calls = await Promise.all(response.data.map((conversation: any) => getActiveVoiceCall(conversation.id).catch(() => ({ data: null }))));
-        setIncomingCallCount(calls.filter((call: any) => call.data?.status === "ringing" && call.data?.recipient === user.id).length);
+    fetchActivitySummary({ force })
+      .then((summary) => {
+        setUnreadCount(summary.unread_notifications || 0);
+        setUnreadMessageCount(summary.unread_messages || 0);
+        setIncomingCallCount(
+          (summary.incoming_calls || []).filter(
+            (call) => call.status === "ringing" && call.recipient === user.id
+          ).length
+        );
       })
-      .catch(() => undefined)
-      .finally(() => { incomingCallBusy.current = false; });
+      .catch(() => undefined);
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) {
+      resetActivitySummaryCache();
+      setUnreadCount(0);
+      setUnreadMessageCount(0);
+      setIncomingCallCount(0);
+      return;
+    }
+    return subscribeActivitySummary((summary) => {
+      setUnreadCount(summary.unread_notifications || 0);
+      setUnreadMessageCount(summary.unread_messages || 0);
+      setIncomingCallCount(
+        (summary.incoming_calls || []).filter(
+          (call) => call.status === "ringing" && call.recipient === user.id
+        ).length
+      );
+    });
   }, [user]);
 
   useEffect(() => subscribeAppDataRefresh(() => {
-    loadUnreadCount();
-    loadUnreadMessageCount();
-    loadIncomingCallCount();
-  }), [loadUnreadCount, loadUnreadMessageCount, loadIncomingCallCount]);
+    loadActivitySummary(true);
+  }), [loadActivitySummary]);
 
   useFocusEffect(
     useCallback(() => {
-      loadUnreadCount();
-      loadUnreadMessageCount();
-      loadIncomingCallCount();
+      loadActivitySummary(true);
       const interval = setInterval(() => {
         if (typeof document !== "undefined" && document.hidden) return;
-        loadUnreadCount();
-        loadUnreadMessageCount();
-        loadIncomingCallCount();
+        loadActivitySummary(false);
       }, 8000);
       return () => clearInterval(interval);
-    }, [loadUnreadCount, loadUnreadMessageCount, loadIncomingCallCount])
+    }, [loadActivitySummary])
   );
 
   return (
@@ -130,7 +129,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="calls"
         options={{
-          title: "Calls",
+          title: t("callsTab") || "Calls",
           tabBarBadge: incomingCallCount > 0 ? (incomingCallCount > 9 ? "9+" : String(incomingCallCount)) : undefined,
           tabBarIcon: ({ focused, color }) => (
             <TabBarIcon activeIcon="call" inactiveIcon="call-outline" focused={focused} color={color} />
@@ -161,7 +160,7 @@ export default function TabsLayout() {
         name="profile"
         options={{
           title: t("Profile") || "Profile",
-          href: null,
+          href: undefined,
           tabBarIcon: ({ focused, color }) => (
             <TabBarIcon activeIcon="person" inactiveIcon="person-outline" focused={focused} color={color} />
           ),

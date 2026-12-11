@@ -20,6 +20,11 @@ web-build/
 */.expo/
 *.apk
 *.aab
+*.log
+21.0.2,
+/fnaad
+fnaad-backend/fnaad
+fnaad-marketplace.apk
 
 # Environment files (contain secrets)
 .env

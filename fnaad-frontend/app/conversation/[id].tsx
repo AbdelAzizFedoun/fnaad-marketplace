@@ -2520,7 +2520,7 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
           {expandedImageUrl ? (
             <Image
               source={{ uri: expandedImageUrl }}
-              style={styles.imageViewerImage}
+              style={styles.imageViewerImage as any}
               resizeMode="contain"
             />
           ) : null}
@@ -2760,8 +2760,8 @@ function createStyles(
   const messageMaxWidth = layout.isTablet ? "70%" : "84%";
   const horizontalMessagePadding = layout.isTablet ? 24 : 12;
   return StyleSheet.create({
-    container: { flex: 1, minHeight: "100dvh", backgroundColor: colors.background, alignItems: "center" },
-    desktopShell: { flex: 1, width: "100%", minWidth: 0, minHeight: "100dvh", maxWidth: "100%", overflow: "hidden", flexDirection: "row", gap: layout.isDesktop ? 16 : 0, paddingVertical: layout.isDesktop ? 16 : 0, paddingHorizontal: layout.isDesktop ? 16 : 0 },
+    container: { flex: 1, minHeight: "100dvh" as any, backgroundColor: colors.background, alignItems: "center" },
+    desktopShell: { flex: 1, width: "100%", minWidth: 0, minHeight: "100dvh" as any, maxWidth: "100%", overflow: "hidden", flexDirection: "row", gap: layout.isDesktop ? 16 : 0, paddingVertical: layout.isDesktop ? 16 : 0, paddingHorizontal: layout.isDesktop ? 16 : 0 },
     workspace: {
       flex: 1,
       width: "100%",
