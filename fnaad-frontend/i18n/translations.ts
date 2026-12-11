@@ -178,7 +178,7 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
     cancelOrder: "Annuler",
     markDelivered: "Marquer comme livré",
     shareLocation: "Partager ma position",
-    writeMessage: "Ã‰crire un message...",
+    writeMessage: "Écrire un message...",
     send: "Envoyer",
     reply: "Répondre",
     replyingTo: "Réponse à",
