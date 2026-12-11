@@ -97,14 +97,16 @@ if (fs.existsSync(indexHtmlPath)) {
           right: 0 !important;
           width: 100% !important;
           z-index: 10000 !important;
+          box-shadow: 0 2px 10px rgba(0,0,0,0.22) !important;
         }
         #conversation-composer {
           position: fixed !important;
           left: 0 !important;
           right: 0 !important;
-          bottom: 0 !important;
+          bottom: env(safe-area-inset-bottom, 0px) !important;
           width: 100% !important;
           z-index: 10001 !important;
+          box-shadow: 0 -2px 10px rgba(0,0,0,0.22) !important;
         }
       }
       @media screen and (min-width: 768px) {
