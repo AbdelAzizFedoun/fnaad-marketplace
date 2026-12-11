@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useMemo } from "react";
 import { View, Text, StyleSheet, FlatList, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, Linking, Animated, Modal, ScrollView, Image as NativeImage } from "react-native";
 import Image from "../../components/MediaImage";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
@@ -747,12 +747,6 @@ function MessageBubble({
           {!!item.edited_at && <Text style={isMine ? styles.messageEditedMine : styles.messageEditedTheirs}> · Edited</Text>}
           {isMine && isLastInGroup && <Ionicons name={item.read ? "checkmark-done" : "checkmark"} size={14} color={colors.accentText} style={{ opacity: 0.75, marginLeft: 4 }} />}
         </View>
-        {isMine && isLastInGroup && (
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", marginTop: 2 }}>
-            <Ionicons name={item.read ? "checkmark-done" : "checkmark"} size={12} color={colors.accentText} style={{ opacity: 0.6 }} />
-            <Text style={styles.readReceipt}> {item.read ? "Read" : "Sent"}</Text>
-          </View>
-        )}
       </View>
       </View>
     </Animated.View>
@@ -849,7 +843,7 @@ export default function ConversationScreen() {
   const { isOnline, notifyOffline } = useNetwork();
   const layout = useResponsiveLayout();
   const insets = useSafeAreaInsets();
-  const styles = createStyles(colors, layout, insets.top, insets.bottom);
+  const styles = useMemo(() => createStyles(colors, layout, insets.top, insets.bottom), [colors, layout, insets.top, insets.bottom]);
 
   useEffect(() => {
     if (Platform.OS !== "web" || typeof document === "undefined") return;
@@ -2785,8 +2779,8 @@ function createStyles(
     },
     mobileHeaderSpacer: { height: 108, flexShrink: 0 },
     messageArea: { flex: 1, minHeight: 0, position: "relative", overflow: "hidden" },
-    mobileViewportHeader: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 30, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
-    listContent: { paddingHorizontal: horizontalMessagePadding, paddingTop: layout.isTablet ? 18 : 104, paddingBottom: 120 },
+    mobileViewportHeader: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 30, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border, shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 8, elevation: 5 },
+    listContent: { paddingHorizontal: horizontalMessagePadding, paddingTop: layout.isTablet ? 18 : 104, paddingBottom: layout.isPhone ? 132 : 96 },
     emptyListContent: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: horizontalMessagePadding, paddingBottom: 120 },
     subHeader: {
       flexDirection: "row", justifyContent: "space-between", alignItems: "center",
