@@ -34,6 +34,7 @@ export type FeaturedArtist = {
   id: number;
   brand_name: string;
   avatar: string | null;
+  featured_artwork_image?: string | null;
   region?: string | null;
   region_display?: string | null;
   is_verified: boolean;

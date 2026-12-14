@@ -4,6 +4,7 @@ import {
   FlatList,
   Image as NativeImage,
   type LayoutChangeEvent,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -242,17 +243,21 @@ export default function GalleryScreen() {
       new Map(
         newestFirst
           .filter((product) => product.artist_id && product.artist_name)
-          .map((product) => [
-            product.artist_id,
-            {
-              id: product.artist_id,
-              brand_name: product.artist_name,
-              avatar: product.artist_avatar,
-              region: product.artist_region,
-              region_display: product.artist_region_display,
-              is_verified: product.artist_is_verified,
-            } satisfies FeaturedArtist,
-          ])
+          .map((product) => {
+            const primary = product.images?.find((image) => image.is_primary) || product.images?.[0];
+            return [
+              product.artist_id,
+              {
+                id: product.artist_id,
+                brand_name: product.artist_name,
+                avatar: product.artist_avatar,
+                featured_artwork_image: primary?.thumbnail || primary?.image || null,
+                region: product.artist_region,
+                region_display: product.artist_region_display,
+                is_verified: product.artist_is_verified,
+              } satisfies FeaturedArtist,
+            ];
+          })
       ).values()
     ).slice(0, 8);
   }, [remoteFeaturedArtists, products]);
@@ -1114,6 +1119,22 @@ export default function GalleryScreen() {
                           accessibilityRole="button"
                           accessibilityLabel={`${t("meetArtist")}: ${artist.brand_name}`}
                         >
+                          {artist.featured_artwork_image ? (
+                            <View pointerEvents="none" style={styles.featuredArtistBackdrop}>
+                              <Image
+                                source={{ uri: resolveMediaUrl(artist.featured_artwork_image)! }}
+                                style={styles.featuredArtistBackdropImage}
+                                resizeMode="cover"
+                                blurRadius={Platform.OS === "web" ? 4 : 6}
+                              />
+                              <View
+                                style={[
+                                  styles.featuredArtistBackdropScrim,
+                                  { backgroundColor: colors.background, opacity: 0.62 },
+                                ]}
+                              />
+                            </View>
+                          ) : null}
                           {artist.avatar ? (
                             <Image source={{ uri: resolveMediaUrl(artist.avatar)! }} style={styles.featuredArtistAvatar} />
                           ) : (
@@ -1557,7 +1578,10 @@ function createStyles(
     homeCategoryText: { color: colors.text, fontSize: 12, fontWeight: "700" },
     homeCategoryTextSelected: { color: colors.accentText },
     featuredArtistRail: { gap: 12, paddingVertical: 2, paddingRight: 8 },
-    featuredArtistCard: { width: 148, minHeight: 144, alignItems: "center", justifyContent: "center", padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+    featuredArtistCard: { width: 148, minHeight: 144, alignItems: "center", justifyContent: "center", padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: "hidden", position: "relative" },
+    featuredArtistBackdrop: { ...StyleSheet.absoluteFill },
+    featuredArtistBackdropImage: { ...StyleSheet.absoluteFill, width: "100%", height: "100%", opacity: 0.55, transform: [{ scale: 1.08 }] },
+    featuredArtistBackdropScrim: { ...StyleSheet.absoluteFill },
     featuredArtistAvatar: { width: 64, height: 64, borderRadius: 32, marginBottom: 9 },
     featuredArtistAvatarFallback: { alignItems: "center", justifyContent: "center", backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
     featuredArtistInitial: { color: colors.accent, fontFamily: fonts.display, fontSize: 24, fontWeight: "700" },

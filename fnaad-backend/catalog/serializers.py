@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from .models import Product, ProductImage, Conversation, Message, Favorite, Review, CommissionRequest, CommissionResponse, SiteSettings, CreationEvidence
+from .storage import product_media_storage
 from social.models import Comment
 from django.db.models import Q
 from django.utils import timezone
@@ -727,6 +728,7 @@ class FeaturedArtistSerializer(serializers.ModelSerializer):
 
     region_display = serializers.CharField(source="get_region_display", read_only=True)
     approved_product_count = serializers.IntegerField(read_only=True)
+    featured_artwork_image = serializers.SerializerMethodField()
     is_online = serializers.SerializerMethodField()
 
     class Meta:
@@ -735,6 +737,7 @@ class FeaturedArtistSerializer(serializers.ModelSerializer):
             "id",
             "brand_name",
             "avatar",
+            "featured_artwork_image",
             "region",
             "region_display",
             "is_verified",
@@ -743,6 +746,17 @@ class FeaturedArtistSerializer(serializers.ModelSerializer):
             "approved_product_count",
             "is_online",
         ]
+
+    def get_featured_artwork_image(self, obj):
+        path = getattr(obj, "featured_artwork_path", None)
+        if not path:
+            return None
+
+        url = product_media_storage().url(path)
+        request = self.context.get("request")
+        if request and not url.startswith(("http://", "https://")):
+            return request.build_absolute_uri(url)
+        return url
 
     def get_is_online(self, obj):
         return bool(obj.user.last_seen and timezone.now() - obj.user.last_seen < timedelta(seconds=ONLINE_THRESHOLD_SECONDS))

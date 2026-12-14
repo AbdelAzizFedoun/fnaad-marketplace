@@ -460,6 +460,14 @@ export const startCommissionConversation = (commissionResponseId: number) =>
 export const getMyConversations = () => api.get("/catalog/conversations/");
 export const getUnreadMessageCount = () => api.get("/catalog/conversations/unread-count/");
 
+export type ActivitySummary = {
+  unread_notifications: number;
+  unread_messages: number;
+  incoming_calls: VoiceCall[];
+};
+
+export const getActivitySummary = () => api.get<ActivitySummary>("/catalog/activity/summary/");
+
 export const getConversationDetail = (id: number) =>
   api.get(`/catalog/conversations/${id}/`);
 
@@ -617,6 +625,9 @@ export const activateSubscription = (subscriptionId: number, data: { action: str
 
 export const verifyArtist = (artistId: number, isVerified: boolean) =>
   api.patch(`/catalog/admin/artists/${artistId}/verify/`, { is_verified: isVerified });
+
+export const getFeaturedArtists = (params?: { region?: string; limit?: number }) =>
+  api.get("/catalog/artists/", { params });
 
 export const getArtistProfile = (artistId: number) => api.get(`/catalog/artists/${artistId}/`);
 
