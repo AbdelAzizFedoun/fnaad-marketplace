@@ -116,7 +116,7 @@ export default function IconWallpaper({ variant, color }: IconWallpaperProps) {
             position: "absolute",
             left: position.left,
             top: position.top,
-            opacity: 0.045,
+            opacity: 0.09,
             transform: [{ rotate: `${position.rotation}deg` }],
           }}
         />
