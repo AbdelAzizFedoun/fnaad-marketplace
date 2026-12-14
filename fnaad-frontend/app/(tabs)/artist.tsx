@@ -6,6 +6,7 @@ import { useTheme } from "../../context/ThemeContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { useResponsiveLayout } from "../../hooks/useResponsiveLayout";
 import { Ionicons } from "@expo/vector-icons";
+import IconWallpaper from "../../components/IconWallpaper";
 import SubscriptionCountdown from "../../components/SubscriptionCountdown";
 import SubscriptionPaymentCard from "../../components/SubscriptionPaymentCard";
 import React from "react";
@@ -29,7 +30,9 @@ export default function ArtistHubScreen() {
   const [subscriptionRefreshKey, setSubscriptionRefreshKey] = useState(0);
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: 16, paddingTop: topPadding }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <IconWallpaper variant="artist" color={colors.accent} />
+      <ScrollView style={{ flex: 1, backgroundColor: "transparent" }} contentContainerStyle={{ padding: 16, paddingTop: topPadding }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.accent }]}>{t("artistSpace") || "Artist"}</Text>
         <Pressable
@@ -67,7 +70,8 @@ export default function ArtistHubScreen() {
       <MenuRow icon="star-outline" label={t("spotlightApproval")} onPress={() => router.push("/artist-spotlight")} colors={colors} />
       <MenuRow icon="clipboard-outline" label={t("openRequests")} onPress={() => router.push("/browse-commissions")} colors={colors} />
       <MenuRow icon="brush-outline" label={t("editProfile")} onPress={() => router.push("/edit-artist-profile")} colors={colors} />
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 

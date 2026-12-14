@@ -44,6 +44,7 @@ import { useLanguage } from "../../context/LanguageContext";
 import { useNetwork } from "../../context/NetworkContext";
 import { useTheme } from "../../context/ThemeContext";
 import { useResponsiveLayout } from "../../hooks/useResponsiveLayout";
+import IconWallpaper from "../../components/IconWallpaper";
 import {
   api,
   createStoryComment,
@@ -91,43 +92,6 @@ function buildProductsUrl(
   if (page > 1) params.append("page", String(page));
   const query = params.toString();
   return query ? `/catalog/products/?${query}` : "/catalog/products/";
-}
-
-function CreativeWallpaper({ colors }: { colors: { accent: string; text: string } }) {
-  const tools = [
-    ["brush-outline", "6%", "7%", -18],
-    ["color-palette-outline", "31%", "12%", 14],
-    ["pencil-outline", "62%", "7%", 22],
-    ["contrast-outline", "88%", "16%", -12],
-    ["easel-outline", "14%", "28%", 15],
-    ["color-fill-outline", "46%", "25%", -20],
-    ["sparkles-outline", "78%", "31%", -10],
-    ["shapes-outline", "95%", "38%", 18],
-    ["camera-outline", "4%", "48%", -8],
-    ["image-outline", "29%", "44%", 12],
-    ["create-outline", "66%", "49%", -16],
-    ["cube-outline", "84%", "56%", 10],
-    ["brush-outline", "19%", "68%", 16],
-    ["color-palette-outline", "51%", "64%", -14],
-    ["pencil-outline", "92%", "73%", 20],
-    ["sparkles-outline", "5%", "88%", -8],
-    ["shapes-outline", "37%", "84%", 12],
-    ["camera-outline", "73%", "91%", -18],
-  ] as const;
-
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      {tools.map(([name, left, top, rotation]) => (
-        <Ionicons
-          key={`${name}-${left}-${top}`}
-          name={name as any}
-          size={28}
-          color={colors.accent}
-          style={{ position: "absolute", left, top, opacity: 0.055, transform: [{ rotate: `${rotation}deg` }] }}
-        />
-      ))}
-    </View>
-  );
 }
 
 function SkeletonCard({ cardWidth, colors }: { cardWidth: DimensionValue; colors: ReturnType<typeof useTheme>["colors"] }) {
@@ -730,7 +694,7 @@ export default function GalleryScreen() {
 
   return (
     <View style={styles.container}>
-      <CreativeWallpaper colors={colors} />
+      <IconWallpaper variant="home" color={colors.accent} />
       <OfflineBanner onRetry={onRefresh} />
 
       <View style={styles.page}>

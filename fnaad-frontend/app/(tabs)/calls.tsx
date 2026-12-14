@@ -6,6 +6,7 @@ import { getMyConversations, getVoiceCallHistory, resolveMediaUrl, searchArtists
 import { useTheme } from "../../context/ThemeContext";
 import { useLanguage } from "../../context/LanguageContext";
 import ScreenHeader from "../../components/ScreenHeader";
+import IconWallpaper from "../../components/IconWallpaper";
 import Image from "../../components/MediaImage";
 
 const formatDate = (value: string) => new Date(value).toLocaleString([], {
@@ -52,6 +53,7 @@ export default function CallsScreen() {
   };
 
   return <View style={styles.container}>
+    <IconWallpaper variant="calls" color={colors.accent} />
     <ScreenHeader title="Calls" />
     {loading ? <ActivityIndicator color={colors.accent} style={{ marginTop: 40 }} /> : <FlatList
       data={calls}

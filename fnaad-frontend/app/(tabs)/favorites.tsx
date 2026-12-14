@@ -7,6 +7,7 @@ import { useTheme } from "../../context/ThemeContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { Ionicons } from "@expo/vector-icons";
 import ScreenHeader from "../../components/ScreenHeader";
+import IconWallpaper from "../../components/IconWallpaper";
 import React from "react";
 
 type FavoriteEntry = {
@@ -64,6 +65,7 @@ export default function FavoritesScreen() {
   if (error) {
     return (
       <View style={styles.container}>
+        <IconWallpaper variant="favorites" color={colors.accent} />
         <ScreenHeader title={t("favorites") || "My favorites"} showProfileAction />
         <View style={styles.errorContainer}>
           <Text style={styles.errorText}>{error}</Text>
@@ -77,6 +79,7 @@ export default function FavoritesScreen() {
 
   return (
     <View style={styles.container}>
+      <IconWallpaper variant="favorites" color={colors.accent} />
       <ScreenHeader title={t("favorites") || "My favorites"} showProfileAction />
 
       {loading ? (

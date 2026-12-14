@@ -9,6 +9,7 @@ import { useNetwork } from "../../context/NetworkContext";
 import OfflineBanner from "../../components/OfflineBanner";
 import { saveConversationsCache, getConversationsCache } from "../../services/offlineCache";
 import ScreenHeader from "../../components/ScreenHeader";
+import IconWallpaper from "../../components/IconWallpaper";
 import Image from "../../components/MediaImage";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
@@ -142,6 +143,7 @@ export default function ConversationsListScreen() {
   if (loading) {
     return (
       <View style={styles.container}>
+        <IconWallpaper variant="messages" color={colors.accent} />
         <ActivityIndicator color={colors.accent} />
       </View>
     );
@@ -150,6 +152,7 @@ export default function ConversationsListScreen() {
   if (error) {
     return (
       <View style={styles.container}>
+        <IconWallpaper variant="messages" color={colors.accent} />
         <ScreenHeader title={t("myConversationsTitle")} showProfileAction />
         <View style={styles.errorContainer}>
           <Text style={styles.errorText}>{error}</Text>
@@ -163,6 +166,7 @@ export default function ConversationsListScreen() {
 
   return (
     <View style={styles.container}>
+      <IconWallpaper variant="messages" color={colors.accent} />
       <OfflineBanner onRetry={onRefresh} />
       <ScreenHeader title={t("myConversationsTitle")} showProfileAction />
 

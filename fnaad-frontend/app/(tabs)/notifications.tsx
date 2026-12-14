@@ -7,6 +7,7 @@ import { useLanguage } from "../../context/LanguageContext";
 import { getNotifications, markNotificationRead, markNotificationsRead, deleteNotification, clearNotifications } from "../../services/api";
 import { publishAppDataRefresh } from "../../services/appRefresh";
 import ScreenHeader from "../../components/ScreenHeader";
+import IconWallpaper from "../../components/IconWallpaper";
 
 type AppNotification = {
   id: number;
@@ -237,6 +238,7 @@ export default function NotificationsScreen() {
   if (error) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <IconWallpaper variant="notifications" color={colors.accent} />
         <ScreenHeader title={t("Notifications") || "Notifications"} showProfileAction />
         <ScrollView
           style={styles.notificationList}
@@ -257,6 +259,7 @@ export default function NotificationsScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <IconWallpaper variant="notifications" color={colors.accent} />
       <ScreenHeader title={t("Notifications") || "Notifications"} showProfileAction />
 
       {notifications.length ? (

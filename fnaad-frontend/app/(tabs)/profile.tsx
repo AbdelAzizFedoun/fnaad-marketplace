@@ -8,6 +8,7 @@ import { useLanguage } from "../../context/LanguageContext";
 import { useTheme } from "../../context/ThemeContext";
 import { useResponsiveLayout } from "../../hooks/useResponsiveLayout";
 import { resolveMediaUrl } from "../../services/api";
+import IconWallpaper from "../../components/IconWallpaper";
 
 function MenuRow({
   icon,
@@ -42,6 +43,7 @@ export default function ProfileHubScreen() {
   if (!loggedIn) {
     return (
       <View style={[styles.loginGate, { backgroundColor: colors.background }]}>
+        <IconWallpaper variant="profile" color={colors.accent} />
         <View style={styles.loginGateCard}>
           <View style={[styles.loginGateIconWrap, { borderColor: colors.border, backgroundColor: colors.surface }]}>
             <Ionicons name="person-circle-outline" size={54} color={colors.accent} />
@@ -76,10 +78,12 @@ export default function ProfileHubScreen() {
   }
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={responsiveStyles.content}
-    >
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <IconWallpaper variant="profile" color={colors.accent} />
+      <ScrollView
+        style={{ flex: 1, backgroundColor: "transparent" }}
+        contentContainerStyle={responsiveStyles.content}
+      >
       <View style={[styles.profileCard, { borderColor: colors.border }]}>
         <View style={[styles.avatar, { backgroundColor: colors.accent }]}>
           {user?.profile_photo ? <Image source={{ uri: resolveMediaUrl(user.profile_photo)! }} style={styles.avatarImage} /> : <Text style={{ color: colors.accentText, fontSize: 24, fontWeight: "800" }}>{(user?.username || "U").slice(0, 1).toUpperCase()}</Text>}
@@ -113,7 +117,8 @@ export default function ProfileHubScreen() {
       <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>{t("otherSection").toUpperCase()}</Text>
       <MenuRow icon="document-text-outline" label={t("terms")} onPress={() => router.push("/terms")} colors={colors} />
       <MenuRow icon="log-out-outline" label={t("logout")} onPress={() => void logout()} colors={colors} danger />
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
