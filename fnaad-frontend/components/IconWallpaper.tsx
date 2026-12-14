@@ -1,6 +1,7 @@
 import React from "react";
 import { StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useTheme } from "../context/ThemeContext";
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
 export type IconWallpaperVariant =
@@ -96,7 +97,10 @@ type IconWallpaperProps = {
 };
 
 export default function IconWallpaper({ variant, color }: IconWallpaperProps) {
+  const { mode } = useTheme();
   const icons = ICONS_BY_VARIANT[variant];
+  const wallpaperColor = mode === "light" ? "#76571F" : color;
+  const opacity = mode === "light" ? 0.2 : 0.09;
 
   return (
     <View
@@ -111,12 +115,12 @@ export default function IconWallpaper({ variant, color }: IconWallpaperProps) {
           key={`${variant}-${index}`}
           name={icons[index % icons.length]}
           size={position.size}
-          color={color}
+          color={wallpaperColor}
           style={{
             position: "absolute",
             left: position.left,
             top: position.top,
-            opacity: 0.09,
+            opacity,
             transform: [{ rotate: `${position.rotation}deg` }],
           }}
         />
