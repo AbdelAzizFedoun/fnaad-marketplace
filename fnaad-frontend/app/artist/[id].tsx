@@ -20,6 +20,7 @@ type ArtistProfile = {
   avatar: string | null;
   region_display: string;
   is_verified: boolean;
+  is_online?: boolean;
   product_count: number;
   follower_count: number;
   is_artist_of_week?: boolean;
@@ -152,6 +153,7 @@ export default function ArtistProfileScreen() {
                 <Text style={styles.brandName}>{artist.brand_name}</Text>
                 {artist.is_verified && <Ionicons name="checkmark-circle" size={18} color="#5FA779" style={{ marginLeft: 6 }} />}
               </View>
+              {artist.is_online && <View style={styles.liveBadge}><View style={styles.liveDot} /><Text style={styles.liveText}>LIVE</Text></View>}
               <View style={styles.metaRow}>
                 <Ionicons name="location" size={14} color="#7D9ED9" />
                 <Text style={styles.region}> {artist.region_display}</Text>
@@ -209,7 +211,7 @@ export default function ArtistProfileScreen() {
                 </View>
                 <View style={styles.cardBody}>
                   <Text style={styles.cardTitle} numberOfLines={1}>{item.title}</Text>
-                  <Text style={styles.cardPrice}>{item.price_xaf != null ? `${item.price_xaf} XAF` : "Price on request"}</Text>
+                  <Text style={styles.cardPrice}>{item.price_xaf != null ? `${item.price_xaf} XAF` : t("priceOnRequest")}</Text>
                 </View>
               </Pressable>
             );
@@ -249,6 +251,9 @@ function createStyles(
     avatarInitial: { color: colors.accentText, fontSize: 28, fontWeight: "800" },
     avatarInfo: { flex: 1 },
     nameRow: { flexDirection: "row", alignItems: "center" },
+    liveBadge: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 5, marginTop: 6, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: "#173D2A" },
+    liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: "#39D98A" },
+    liveText: { color: "#79F2B4", fontSize: 10, fontWeight: "800", letterSpacing: 0.7 },
     brandName: { color: colors.accent, fontSize: 20, fontWeight: "800" },
     metaRow: { flexDirection: "row", alignItems: "center", marginTop: 6 },
     region: { color: "#7D9ED9", fontSize: 13, fontWeight: "500" },

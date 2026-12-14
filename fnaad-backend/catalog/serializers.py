@@ -727,6 +727,7 @@ class FeaturedArtistSerializer(serializers.ModelSerializer):
 
     region_display = serializers.CharField(source="get_region_display", read_only=True)
     approved_product_count = serializers.IntegerField(read_only=True)
+    is_online = serializers.SerializerMethodField()
 
     class Meta:
         model = ArtistProfile
@@ -740,7 +741,11 @@ class FeaturedArtistSerializer(serializers.ModelSerializer):
             "is_artist_of_week",
             "artist_of_week_note",
             "approved_product_count",
+            "is_online",
         ]
+
+    def get_is_online(self, obj):
+        return bool(obj.user.last_seen and timezone.now() - obj.user.last_seen < timedelta(seconds=ONLINE_THRESHOLD_SECONDS))
 
 
 class ArtistPublicSerializer(serializers.ModelSerializer):
@@ -749,6 +754,7 @@ class ArtistPublicSerializer(serializers.ModelSerializer):
     product_count = serializers.SerializerMethodField()
     follower_count = serializers.SerializerMethodField()
     studio_photos = serializers.SerializerMethodField()
+    is_online = serializers.SerializerMethodField()
 
     class Meta:
         model = ArtistProfile
@@ -756,8 +762,11 @@ class ArtistPublicSerializer(serializers.ModelSerializer):
             "id", "brand_name", "bio", "artistic_practice", "avatar",
             "region", "region_display", "gender", "gender_display",
             "is_verified", "product_count",
-            "follower_count", "studio_photos", "is_artist_of_week", "artist_of_week_note",
+            "follower_count", "studio_photos", "is_artist_of_week", "artist_of_week_note", "is_online",
         ]
+
+    def get_is_online(self, obj):
+        return bool(obj.user.last_seen and timezone.now() - obj.user.last_seen < timedelta(seconds=ONLINE_THRESHOLD_SECONDS))
 
     def get_product_count(self, obj):
         try:
