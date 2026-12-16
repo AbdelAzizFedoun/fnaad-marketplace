@@ -24,6 +24,7 @@ from django.db.models import Avg, Count, Exists, OuterRef, Subquery, Value
 from django.db.models.functions import Coalesce
 
 from billing.models import Subscription
+from .visibility import public_artist_subscription_filter
 logger = logging.getLogger(__name__)
 
 
@@ -68,7 +69,15 @@ from .permissions import IsSuperAdmin
 from .studio_media import InvalidStudioVideo, VideoProbeUnavailable, probe_video_duration
 
 def product_public_view(request, slug):
-    product = get_object_or_404(Product, public_slug=slug, status="approved", is_public_visible=True)
+    now = timezone.now()
+    product = get_object_or_404(
+        Product.objects.filter(
+            public_artist_subscription_filter(now)
+        ),
+        public_slug=slug,
+        status=Product.STATUS_APPROVED,
+        is_public_visible=True,
+    )
     images = list(product.images.all())
     primary_image = next((image for image in images if image.is_primary), None) or (images[0] if images else None)
     image_url = request.build_absolute_uri(primary_image.image.url) if primary_image else None
@@ -297,7 +306,7 @@ class ProductListView(generics.ListAPIView):
             status=Product.STATUS_APPROVED,
             artist__is_suspended=False,
             is_public_visible=True,
-        ).filter(
+        ).filter(public_artist_subscription_filter(now)).filter(
             models.Q(public_visibility_expires_at__isnull=True) | models.Q(public_visibility_expires_at__gte=now)
         )
 
@@ -359,6 +368,9 @@ class SpotlightListView(generics.ListAPIView):
             status=Product.STATUS_APPROVED,
             is_public_visible=True,
             artist__is_suspended=False,
+        ).filter(
+            public_artist_subscription_filter(now)
+        ).filter(
             spotlight_feature__artist_approved=True,
             spotlight_feature__admin_approved=True,
             spotlight_feature__starts_at__lte=now,
@@ -653,7 +665,7 @@ class CreationEvidenceUploadView(generics.CreateAPIView):
 class ProductDetailView(generics.RetrieveAPIView):
     """
     Detail view for a single product.
-    Public (approved) products are visible to everyone.
+    Approved products are public only while the artist's subscription or trial is active.
     The owning artist can also view their own product regardless of status
     (needed so they can load it into the edit screen even if pending/rejected).
     Anonymous visitors receive PublicProductSerializer so artist phone and
@@ -679,6 +691,12 @@ class ProductDetailView(generics.RetrieveAPIView):
         if obj.status == Product.STATUS_APPROVED:
             # Don't count the artist viewing their own product
             if not is_owner:
+                is_subscription_public = Product.objects.filter(pk=obj.pk).filter(
+                    public_artist_subscription_filter(timezone.now())
+                ).exists()
+                if not is_subscription_public:
+                    from django.http import Http404
+                    raise Http404("Product not found.")
                 Product.objects.filter(id=obj.id).update(view_count=models.F("view_count") + 1)
                 obj.refresh_from_db(fields=["view_count"])
             return obj
@@ -700,7 +718,13 @@ class StartConversationView(generics.CreateAPIView):
 
     def create(self, request, *args, **kwargs):
         product_id = request.data.get("product")
-        product = get_object_or_404(Product, id=product_id, status=Product.STATUS_APPROVED)
+        product = get_object_or_404(
+            Product.objects.filter(
+                public_artist_subscription_filter(timezone.now())
+            ),
+            id=product_id,
+            status=Product.STATUS_APPROVED,
+        )
 
         if product.artist.user_id == request.user.id:
             return Response(
@@ -1512,11 +1536,7 @@ class ArtistProductsListView(generics.ListAPIView):
             if artist_profile is not None and artist_profile.id == artist_id:
                 return base_qs
 
-        return base_qs.filter(
-            models.Q(artist__subscription__isnull=True) |
-            models.Q(artist__subscription__status=Subscription.STATUS_TRIAL, artist__subscription__trial_end_date__gte=now) |
-            models.Q(artist__subscription__status=Subscription.STATUS_ACTIVE, artist__subscription__current_period_end__gte=now)
-        )
+        return base_qs.filter(public_artist_subscription_filter(now))
 
 
 class MyArtistProfileView(generics.RetrieveUpdateAPIView):
@@ -2320,6 +2340,7 @@ class PublicArtistListView(generics.ListAPIView):
                 models.Q(public_visibility_expires_at__isnull=True)
                 | models.Q(public_visibility_expires_at__gte=now)
             )
+            .filter(public_artist_subscription_filter(now))
             .values("artist_id")
             .annotate(total=Count("id"))
             .values("total")
@@ -2334,6 +2355,7 @@ class PublicArtistListView(generics.ListAPIView):
                 models.Q(product__public_visibility_expires_at__isnull=True)
                 | models.Q(product__public_visibility_expires_at__gte=now)
             )
+            .filter(public_artist_subscription_filter(now, prefix="product__artist__"))
             .filter(models.Q(thumbnail__gt="") | models.Q(image__gt=""))
             .annotate(
                 preferred_image=models.Case(
@@ -2405,6 +2427,7 @@ class ArtistCallBackdropView(drf_views.APIView):
                 models.Q(product__public_visibility_expires_at__isnull=True)
                 | models.Q(product__public_visibility_expires_at__gte=now)
             )
+            .filter(public_artist_subscription_filter(now, prefix="product__artist__"))
             .filter(models.Q(thumbnail__gt="") | models.Q(image__gt=""))
             .order_by("-product__created_at", "-product_id", "-is_primary", "order", "id")
             .first()

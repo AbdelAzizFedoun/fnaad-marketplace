@@ -5,6 +5,7 @@ from accounts.presence import ONLINE_THRESHOLD_SECONDS, is_user_online
 from social.models import Comment
 from django.db.models import Q
 from django.utils import timezone
+from .visibility import public_artist_subscription_filter
 
 from datetime import timedelta
 from urllib.parse import urlsplit, urlunsplit
@@ -812,6 +813,7 @@ class ArtistPublicSerializer(serializers.ModelSerializer):
                 Q(product__public_visibility_expires_at__isnull=True)
                 | Q(product__public_visibility_expires_at__gte=now)
             )
+            .filter(public_artist_subscription_filter(now, prefix="product__artist__"))
             .filter(Q(thumbnail__gt="") | Q(image__gt=""))
             .order_by("-product__created_at", "-product_id", "-is_primary", "order", "id")
             .first()

@@ -20,6 +20,7 @@ from accounts.models import (
     ArtistStudioStoryLike,
     ArtistStudioStoryView,
 )
+from billing.models import Subscription
 from social.models import Comment
 from .studio_media import probe_video_duration
 from .models import Conversation, CreationEvidence, Favorite, Message, Product, ProductImage, Review, SpotlightFeature, VoiceCall
@@ -422,6 +423,21 @@ class CatalogPermissionTests(APITestCase):
         self.authenticate(self.artist)
         response = self.client.get(reverse("product-detail", args=[self.pending_product.id]))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_expired_artist_subscription_hides_public_artwork(self):
+        self.product.is_public_visible = True
+        self.product.save(update_fields=["is_public_visible"])
+        subscription = self.artist_profile.subscription
+        subscription.status = Subscription.STATUS_ACTIVE
+        subscription.current_period_end = timezone.now() - timedelta(minutes=1)
+        subscription.save(update_fields=["status", "current_period_end"])
+
+        gallery_response = self.client.get(reverse("product-list"))
+        products = gallery_response.data.get("results", gallery_response.data)
+        self.assertNotIn(self.product.id, {item["id"] for item in products})
+
+        detail_response = self.client.get(reverse("product-detail", args=[self.product.id]))
+        self.assertEqual(detail_response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_call_backdrop_uses_latest_approved_public_artwork(self):
         self.product.is_public_visible = True
