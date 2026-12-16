@@ -662,13 +662,21 @@ export const getFollowerProfile = (userId: number) => api.get(`/accounts/followe
 export const getMyStudioPhotos = () => api.get("/catalog/artists/me/studio/");
 export const getMyStudioStoryAnalytics = () =>
   api.get("/catalog/artists/me/stories/analytics/");
-export const uploadStudioMedia = async (media: {
+type StoryUploadMedia = {
   uri: string;
   fileName?: string | null;
   mimeType?: string | null;
   file?: File | null;
   type: "image" | "video" | "text";
-}, caption: string, onUploadProgress?: (progress: number) => void) => {
+};
+
+const uploadStoryMedia = async (
+  endpoint: string,
+  media: StoryUploadMedia,
+  caption: string,
+  backgroundColor?: string,
+  onUploadProgress?: (progress: number) => void
+) => {
   const formData = new FormData();
   const token = await storage.getItem(ACCESS_KEY);
   const uploadConfig = {
@@ -688,13 +696,25 @@ export const uploadStudioMedia = async (media: {
       const response = await fetch(media.uri);
       const blob = await response.blob();
       formData.append(media.type, blob, name);
-      formData.append("caption", caption);
-      return api.post("/catalog/artists/me/studio/", formData, uploadConfig);
     } else formData.append(media.type, { uri: media.uri, name, type } as any);
   }
   formData.append("caption", caption);
-  return api.post("/catalog/artists/me/studio/", formData, uploadConfig);
+  if (backgroundColor) formData.append("background_color", backgroundColor);
+  return api.post(endpoint, formData, uploadConfig);
 };
+
+export const uploadStudioMedia = (
+  media: StoryUploadMedia,
+  caption: string,
+  onUploadProgress?: (progress: number) => void
+) => uploadStoryMedia("/catalog/artists/me/studio/", media, caption, undefined, onUploadProgress);
+
+export const publishStoryMedia = (
+  media: StoryUploadMedia,
+  caption: string,
+  backgroundColor: string,
+  onUploadProgress?: (progress: number) => void
+) => uploadStoryMedia("/catalog/stories/", media, caption, backgroundColor, onUploadProgress);
 export const deleteStudioPhoto = (photoId: number) =>
   api.delete(`/catalog/artists/me/studio/${photoId}/`);
 
@@ -806,6 +826,15 @@ export const createProductComment = (productId: number, text: string) =>
 
 export const toggleStoryLike = (storyId: number) =>
   api.post(`/catalog/stories/${storyId}/like/`);
+
+export const shareStoryToMyStory = (storyId: number) =>
+  api.post(`/catalog/stories/${storyId}/share/`);
+
+export const reportStory = (storyId: number, reason: string) =>
+  api.post(`/catalog/stories/${storyId}/report/`, { reason });
+
+export const deleteStory = (storyId: number) =>
+  api.delete(`/catalog/stories/${storyId}/`);
 
 export const getStoryComments = (storyId: number) =>
   api.get(`/catalog/stories/${storyId}/comments/`);

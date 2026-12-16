@@ -23,7 +23,7 @@ from accounts.models import (
 from billing.models import Subscription
 from social.models import Comment
 from .studio_media import probe_video_duration
-from .models import Conversation, CreationEvidence, Favorite, Message, Product, ProductImage, Review, SpotlightFeature, VoiceCall
+from .models import Conversation, CreationEvidence, Favorite, Message, Product, ProductImage, Review, SpotlightFeature, UserReport, VoiceCall
 from .serializers import ProductImageSerializer
 
 
@@ -872,7 +872,69 @@ class ArtistStudioPhotoApiTests(APITestCase):
         self.assertEqual(story["artist_name"], self.artist.brand_name)
         self.assertEqual(story["caption"], "At work in my studio")
         self.assertEqual(story["media_type"], "image")
+        self.assertEqual(story["author_id"], self.artist_user.id)
+        self.assertEqual(story["author_name"], self.artist.brand_name)
         self.assertEqual(response.data["count"], 1)
+
+    def test_customer_can_publish_and_reshare_stories_from_home(self):
+        source = self.artist.studio_photos.create(
+            image=self.make_photo_upload(),
+            caption="Original artist story",
+        )
+        self.client.force_authenticate(self.customer)
+
+        text_response = self.client.post(
+            reverse("artist-stories"),
+            {"caption": "Hello from my story"},
+            format="json",
+        )
+        self.assertEqual(text_response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(text_response.data["author_id"], self.customer.id)
+        self.assertEqual(text_response.data["author_name"], self.customer.username)
+        self.assertIsNone(text_response.data["artist_id"])
+        self.assertEqual(text_response.data["media_type"], "text")
+
+        share_response = self.client.post(
+            reverse("artist-story-share", args=[source.id]),
+            {},
+            format="json",
+        )
+        self.assertEqual(share_response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(share_response.data["author_id"], self.customer.id)
+        self.assertEqual(share_response.data["artist_id"], self.artist.id)
+        self.assertEqual(
+            share_response.data["reshared_from"]["author_name"],
+            self.artist.brand_name,
+        )
+        self.assertEqual(
+            ArtistStudioPhoto.objects.get(pk=share_response.data["id"]).reshared_story_id,
+            source.id,
+        )
+
+        feed = self.client.get(reverse("artist-stories"))
+        self.assertEqual(feed.status_code, status.HTTP_200_OK)
+        self.assertEqual(feed.data["count"], 3)
+
+    def test_any_signed_in_user_can_report_and_delete_their_story(self):
+        story = ArtistStudioPhoto.objects.create(
+            author=self.customer,
+            caption="A client story",
+        )
+        self.client.force_authenticate(self.artist_user)
+        report_response = self.client.post(
+            reverse("artist-story-report", args=[story.id]),
+            {"reason": "Inappropriate content"},
+            format="json",
+        )
+        self.assertEqual(report_response.status_code, status.HTTP_201_CREATED)
+        report = UserReport.objects.get(pk=report_response.data["id"])
+        self.assertEqual(report.story_id, story.id)
+        self.assertEqual(report.reported_user_id, self.customer.id)
+
+        self.client.force_authenticate(self.customer)
+        delete_response = self.client.delete(reverse("story-delete", args=[story.id]))
+        self.assertEqual(delete_response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(ArtistStudioPhoto.objects.filter(pk=story.id).exists())
 
     def test_public_stories_feed_returns_zero_interaction_counts(self):
         story = self.artist.studio_photos.create(
@@ -1160,7 +1222,7 @@ class ArtistStudioPhotoApiTests(APITestCase):
         self.assertFalse(self.artist.studio_photos.exists())
 
     @patch("catalog.views.probe_video_duration", return_value=60.0)
-    def test_artist_can_upload_at_most_three_studio_videos(self, _probe_video):
+    def test_artist_can_upload_more_than_three_studio_videos(self, _probe_video):
         for index in range(3):
             self.artist.studio_photos.create(video=self.make_video_upload(f"studio-{index}.mp4"))
         self.client.force_authenticate(self.artist_user)
@@ -1171,8 +1233,8 @@ class ArtistStudioPhotoApiTests(APITestCase):
             format="multipart",
         )
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(self.artist.studio_photos.filter(video__gt="").count(), 3)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(self.artist.studio_photos.filter(video__gt="").count(), 4)
 
     @patch("catalog.views.probe_video_duration", return_value=60.0)
     def test_deleting_studio_video_removes_its_file(self, _probe_video):

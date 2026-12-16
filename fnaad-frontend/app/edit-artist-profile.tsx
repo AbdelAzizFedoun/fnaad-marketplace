@@ -23,7 +23,8 @@ type StudioMedia = {
   id: number;
   image: string | null;
   video: string | null;
-  media_type: "image" | "video";
+  media_type: "image" | "video" | "text";
+  background_color?: string;
   duration_seconds: number | null;
   caption: string;
   created_at: string;
@@ -32,7 +33,7 @@ type StoryAnalytics = {
   id: number;
   image: string | null;
   video: string | null;
-  media_type: "image" | "video";
+  media_type: "image" | "video" | "text";
   duration_seconds: number | null;
   caption: string;
   created_at: string;
@@ -154,10 +155,6 @@ export default function EditArtistProfileScreen() {
   };
 
   const pickStudioVideo = async () => {
-    if (studioPhotos.filter((media) => media.media_type === "video").length >= 3) {
-      Alert.alert(t("videoLimitReached"), t("videoLimitHint"));
-      return;
-    }
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
       Alert.alert(t("mediaPermissionNeeded"), t("mediaPermissionStudioVideoHint"));
@@ -302,7 +299,7 @@ export default function EditArtistProfileScreen() {
             {storyAnalytics?.stories.map((story) => (
               <View key={story.id} style={styles.analyticsStoryRow}>
                 <Text style={styles.analyticsStoryTitle} numberOfLines={1}>
-                  {story.caption || (story.media_type === "video" ? t("selectedVideo") : t("selectedStudioPhoto"))}
+                  {story.caption || (story.media_type === "video" ? t("selectedVideo") : story.media_type === "text" ? t("addStoryText") : t("selectedStudioPhoto"))}
                 </Text>
                 <Text style={styles.analyticsStoryCounts}>
                   {story.views_count} {t("storyViews").toLowerCase()} · {story.like_count} {t("storyLikes").toLowerCase()} · {story.comments_count} {t("storyComments").toLowerCase()}
@@ -319,13 +316,12 @@ export default function EditArtistProfileScreen() {
             <Text style={styles.studioPickerText}>{studioMedia?.type === "image" ? t("changeSelectedPhoto") : t("chooseStudioPhoto")}</Text>
           </Pressable>
           <Pressable
-            style={[styles.studioPicker, studioPhotos.filter((media) => media.media_type === "video").length >= 3 && styles.studioPickerDisabled]}
+            style={styles.studioPicker}
             onPress={() => void pickStudioVideo()}
-            disabled={studioPhotos.filter((media) => media.media_type === "video").length >= 3}
           >
             <Ionicons name={studioMedia?.type === "video" ? "videocam" : "videocam-outline"} size={26} color={colors.accent} />
             <Text style={styles.studioPickerText}>
-              {studioMedia?.type === "video" ? t("changeSelectedVideo") : `${t("chooseStudioVideo")} (${studioPhotos.filter((media) => media.media_type === "video").length}/3)`}
+              {studioMedia?.type === "video" ? t("changeSelectedVideo") : t("chooseStudioVideo")}
             </Text>
           </Pressable>
         </View>
@@ -354,10 +350,12 @@ export default function EditArtistProfileScreen() {
             <View key={photo.id} style={styles.studioPhotoCard}>
               {photo.media_type === "video" && photo.video
                 ? <StudioVideoPreview uri={resolveMediaUrl(photo.video)!} style={styles.studioPhotoImage} />
+                : photo.media_type === "text"
+                  ? <View style={[styles.studioPhotoImage, styles.storyTextArchive, { backgroundColor: photo.background_color || "#17121B" }]}><Text numberOfLines={3} style={styles.storyTextArchiveCaption}>{photo.caption}</Text></View>
                 : photo.image ? <Image source={{ uri: resolveMediaUrl(photo.image)! }} style={styles.studioPhotoImage} /> : null}
               <View style={styles.studioPhotoDetails}>
                 <Text style={styles.studioPhotoCaption} numberOfLines={2}>
-                  {photo.caption || (photo.media_type === "video" ? `${t("selectedVideo")}${photo.duration_seconds != null ? ` · ${photo.duration_seconds}s` : ""}` : t("selectedStudioPhoto"))}
+                  {photo.caption || (photo.media_type === "video" ? `${t("selectedVideo")}${photo.duration_seconds != null ? ` · ${photo.duration_seconds}s` : ""}` : photo.media_type === "text" ? t("addStoryText") : t("selectedStudioPhoto"))}
                   {"\n"}
                   {Date.now() - new Date(photo.created_at).getTime() < 24 * 60 * 60 * 1000 ? t("storyExpiresHint") : t("permanentStudioArchive")}
                 </Text>
@@ -396,7 +394,6 @@ function createStyles(colors: any) {
     count: { color: colors.textMuted, fontSize: 11, textAlign: "right", marginTop: -9 },
     studioPicker: { flex: 1, borderWidth: 1, borderStyle: "dashed", borderColor: colors.border, borderRadius: 12, minHeight: 92, padding: 12, marginBottom: 10, alignItems: "center", justifyContent: "center", gap: 8 },
     studioPickerRow: { flexDirection: "row", gap: 10 },
-    studioPickerDisabled: { opacity: 0.5 },
     studioPreview: { width: "100%", height: 70, borderRadius: 8 },
     studioPickerText: { color: colors.textMuted, fontSize: 12, fontWeight: "600", textAlign: "center" },
     studioAddButton: { backgroundColor: colors.accent, borderRadius: 8, padding: 12, alignItems: "center", marginTop: 6, marginBottom: 14 },
@@ -404,6 +401,8 @@ function createStyles(colors: any) {
     studioList: { gap: 10, marginTop: 6 },
     studioPhotoCard: { flexDirection: "row", gap: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 10, alignItems: "center" },
     studioPhotoImage: { width: 60, height: 60, borderRadius: 8 },
+    storyTextArchive: { alignItems: "center", justifyContent: "center", padding: 5 },
+    storyTextArchiveCaption: { color: "#FFFFFF", fontSize: 9, fontWeight: "700", textAlign: "center" },
     studioVideoPlaceholder: { backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" },
     studioPhotoDetails: { flex: 1, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
     studioPhotoCaption: { color: colors.text, fontSize: 12, flex: 1, marginRight: 8, lineHeight: 17 },

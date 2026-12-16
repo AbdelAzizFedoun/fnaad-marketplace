@@ -11,6 +11,16 @@ from datetime import timedelta
 from urllib.parse import urlsplit, urlunsplit
 
 
+STORY_BACKGROUND_COLORS = {
+    "#17121B",
+    "#6930C3",
+    "#D94362",
+    "#E49B28",
+    "#176B87",
+    "#29724F",
+}
+
+
 def normalize_public_media_url(url, request=None):
     """Collapse repeated Cloudinary prefixes and make local media paths absolute."""
     if not url:
@@ -680,24 +690,110 @@ class ArtistStudioPhotoSerializer(serializers.ModelSerializer):
         return "text"
 
 
-class ArtistStorySerializer(ArtistStudioPhotoSerializer):
-    artist_id = serializers.IntegerField(source="artist.id", read_only=True)
-    artist_name = serializers.CharField(source="artist.brand_name", read_only=True)
-    artist_avatar = serializers.ImageField(source="artist.avatar", read_only=True, allow_null=True)
-    like_count = serializers.IntegerField(read_only=True)
-    comments_count = serializers.IntegerField(read_only=True)
+class ArtistStoryUploadSerializer(ArtistStudioPhotoSerializer):
+    class Meta(ArtistStudioPhotoSerializer.Meta):
+        fields = ["image", "video", "caption", "background_color"]
+
+    def validate_background_color(self, value):
+        if value not in STORY_BACKGROUND_COLORS:
+            raise serializers.ValidationError("Choose a supported story background color.")
+        return value
+
+
+class ArtistStorySerializer(serializers.ModelSerializer):
+    author_id = serializers.IntegerField(read_only=True)
+    author_name = serializers.SerializerMethodField()
+    author_avatar = serializers.SerializerMethodField()
+    author_artist_id = serializers.IntegerField(source="artist_id", read_only=True, allow_null=True)
+    artist_id = serializers.SerializerMethodField()
+    artist_name = serializers.SerializerMethodField()
+    artist_avatar = serializers.SerializerMethodField()
+    image = serializers.SerializerMethodField()
+    video = serializers.SerializerMethodField()
+    media_type = serializers.SerializerMethodField()
+    duration_seconds = serializers.SerializerMethodField()
+    background_color = serializers.SerializerMethodField()
+    like_count = serializers.IntegerField(read_only=True, default=0)
+    comments_count = serializers.IntegerField(read_only=True, default=0)
     liked_by_me = serializers.SerializerMethodField()
+    reshared_from = serializers.SerializerMethodField()
 
     class Meta(ArtistStudioPhotoSerializer.Meta):
         fields = [
-            "id", "artist_id", "artist_name", "artist_avatar",
+            "id", "author_id", "author_name", "author_avatar", "author_artist_id",
+            "artist_id", "artist_name", "artist_avatar",
             "image", "video", "media_type", "duration_seconds",
-            "caption", "created_at", "like_count", "comments_count",
-            "liked_by_me",
+            "caption", "background_color", "created_at", "like_count", "comments_count",
+            "liked_by_me", "reshared_from",
         ]
+        read_only_fields = fields
 
     def get_liked_by_me(self, obj):
         return bool(getattr(obj, "_liked_by_request_user", False))
+
+    def get_author_name(self, obj):
+        return obj.artist.brand_name if obj.artist_id else obj.author.username
+
+    def _media_url(self, file):
+        if not file or not file.name:
+            return None
+        url = file.url
+        request = self.context.get("request")
+        return request.build_absolute_uri(url) if request and url.startswith("/") else url
+
+    def get_author_avatar(self, obj):
+        avatar = obj.artist.avatar if obj.artist_id else obj.author.profile_photo
+        return self._media_url(avatar)
+
+    def _source_story(self, obj):
+        return obj.reshared_story if obj.reshared_story_id else obj
+
+    def get_artist_id(self, obj):
+        return self._source_story(obj).artist_id
+
+    def get_artist_name(self, obj):
+        source = self._source_story(obj)
+        return source.artist.brand_name if source.artist_id else None
+
+    def get_artist_avatar(self, obj):
+        source = self._source_story(obj)
+        return self._media_url(source.artist.avatar) if source.artist_id else None
+
+    def get_image(self, obj):
+        return self._media_url(self._source_story(obj).image)
+
+    def get_video(self, obj):
+        return self._media_url(self._source_story(obj).video)
+
+    def get_media_type(self, obj):
+        source = self._source_story(obj)
+        if source.video:
+            return "video"
+        if source.image:
+            return "image"
+        return "text"
+
+    def get_duration_seconds(self, obj):
+        return self._source_story(obj).duration_seconds
+
+    def get_background_color(self, obj):
+        return self._source_story(obj).background_color
+
+    def get_reshared_from(self, obj):
+        if not obj.reshared_story_id:
+            return None
+        source = obj.reshared_story
+        return {
+            "id": source.id,
+            "author_id": source.author_id,
+            "author_name": source.artist.brand_name if source.artist_id else source.author.username,
+            "author_avatar": self._media_url(
+                source.artist.avatar if source.artist_id else source.author.profile_photo
+            ),
+            "artist_id": source.artist_id,
+            "artist_name": source.artist.brand_name if source.artist_id else None,
+            "caption": source.caption,
+        }
 
 
 class ArtistStoryAnalyticsSerializer(ArtistStorySerializer):
@@ -826,7 +922,7 @@ class ArtistPublicSerializer(serializers.ModelSerializer):
     def get_studio_photos(self, obj):
         try:
             return ArtistStudioPhotoSerializer(
-                obj.studio_photos.all(),
+                obj.studio_photos.filter(reshared_story__isnull=True),
                 many=True,
                 context=self.context,
             ).data

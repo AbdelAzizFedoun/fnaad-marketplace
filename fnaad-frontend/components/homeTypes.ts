@@ -47,24 +47,39 @@ export type FeaturedArtist = {
 
 export type ArtistStory = {
   id: number;
-  artist_id: number;
-  artist_name: string;
+  author_id: number;
+  author_name: string;
+  author_avatar: string | null;
+  author_artist_id: number | null;
+  artist_id: number | null;
+  artist_name: string | null;
   artist_avatar: string | null;
   image: string | null;
   video: string | null;
   media_type: "image" | "video" | "text";
   caption: string;
+  background_color: string;
   created_at: string;
   like_count: number;
   comments_count: number;
   liked_by_me: boolean;
   views_count?: number;
+  reshared_from: {
+    id: number;
+    author_id: number;
+    author_name: string;
+    author_avatar: string | null;
+    artist_id: number | null;
+    artist_name: string | null;
+    caption: string;
+  } | null;
 };
 
 export type ArtistStoryGroup = {
-  artistId: number;
-  artistName: string;
-  artistAvatar: string | null;
+  authorId: number;
+  authorName: string;
+  authorAvatar: string | null;
+  authorArtistId: number | null;
   media: ArtistStory[];
 };
 

@@ -54,6 +54,7 @@ from .serializers import (
     ArtistStudioPhotoSerializer,
     ArtistStudioStoryCommentSerializer,
     ArtistStoryAnalyticsSerializer,
+    ArtistStoryUploadSerializer,
     ArtistStudioStoryViewSerializer,
     ArtistStorySerializer,
     ProductSerializer,
@@ -122,6 +123,69 @@ def get_artist_profile_for_user(user):
             },
         )
     return profile
+
+
+def public_story_queryset():
+    queryset = ArtistStudioPhoto.objects.filter(
+        author__is_active=True,
+        author__is_paused=False,
+    ).filter(
+        models.Q(artist__isnull=True)
+        | models.Q(
+            artist__is_suspended=False,
+            artist__user__is_active=True,
+            artist__user__is_paused=False,
+        )
+    )
+    return queryset.filter(
+        models.Q(reshared_story__isnull=True)
+        | (
+            models.Q(
+                reshared_story__author__is_active=True,
+                reshared_story__author__is_paused=False,
+            )
+            & (
+                models.Q(reshared_story__artist__isnull=True)
+                | models.Q(
+                    reshared_story__artist__is_suspended=False,
+                    reshared_story__artist__user__is_active=True,
+                    reshared_story__artist__user__is_paused=False,
+                )
+            )
+        )
+    )
+
+
+def story_video_duration(video):
+    if not video:
+        return None
+    try:
+        duration_seconds = probe_video_duration(video)
+    except InvalidStudioVideo as exc:
+        raise ValidationError({"video": str(exc)}) from exc
+    except VideoProbeUnavailable as exc:
+        logger.warning("Video probe unavailable during story upload: %s", exc)
+        return None
+    if duration_seconds is not None and duration_seconds > 180:
+        raise ValidationError({"video": "Videos must be 180 seconds or shorter."})
+    return int(duration_seconds) if duration_seconds is not None else None
+
+
+def notify_story_followers(story):
+    if not story.artist_id:
+        return
+    media_label = "video" if story.video else "studio update"
+    for follow in ArtistFollow.objects.select_related("user").filter(artist=story.artist):
+        try:
+            create_notification(
+                follow.user,
+                "New Studio update",
+                f"{story.artist.brand_name} shared a new {media_label} from the studio.",
+                "artist_new_studio_story",
+                {"story_id": story.id, "artist_id": story.artist_id},
+            )
+        except Exception:
+            logger.exception("Follower Studio notification failed for story %s", story.id)
 
 
 def conversations_visible_to_user(user):
@@ -1565,36 +1629,25 @@ class MyArtistStudioPhotoListCreateView(generics.ListCreateAPIView):
         artist_profile = get_artist_profile_for_user(self.request.user)
         if artist_profile is None:
             raise PermissionDenied("Only artists can manage studio photos.")
-        return ArtistStudioPhoto.objects.filter(artist=artist_profile)
+        return ArtistStudioPhoto.objects.filter(
+            artist=artist_profile,
+            reshared_story__isnull=True,
+        )
 
     def perform_create(self, serializer):
         artist_profile = get_artist_profile_for_user(self.request.user)
         if artist_profile is None:
             raise PermissionDenied("Only artists can manage studio photos.")
         video = serializer.validated_data.get("video")
-        duration_seconds = None
-        if video:
-            try:
-                duration_seconds = probe_video_duration(video)
-            except InvalidStudioVideo as exc:
-                raise ValidationError({"video": str(exc)}) from exc
-            except VideoProbeUnavailable as exc:
-                logger.warning("Video probe unavailable during studio upload: %s", exc)
-                # If FFmpeg probing cannot run in this environment, don't block the upload with a 500/503.
-                # Allow it through and let client/cloud storage handle playback.
-                duration_seconds = None
-
-            if duration_seconds is not None and duration_seconds > 180:
-                raise ValidationError({"video": "Videos must be 180 seconds or shorter."})
+        duration_seconds = story_video_duration(video)
 
         with transaction.atomic():
             locked_artist = ArtistProfile.objects.select_for_update().get(pk=artist_profile.pk)
-            if video and locked_artist.studio_photos.filter(video__gt="").count() >= 3:
-                raise ValidationError({"video": "You can have up to three Studio videos."})
             try:
                 studio_media = serializer.save(
                     artist=locked_artist,
-                    duration_seconds=int(duration_seconds) if duration_seconds is not None else None,
+                    author=artist_profile.user,
+                    duration_seconds=duration_seconds,
                 )
             except Exception:
                 logger.exception(
@@ -1603,28 +1656,23 @@ class MyArtistStudioPhotoListCreateView(generics.ListCreateAPIView):
                 )
                 raise
 
-        # Studio uploads are public immediately: the public story endpoint
-        # exposes them for 24 hours and the artist profile keeps them in the
-        # permanent Studio archive. Notify current followers after the media
-        # has been persisted so a failed upload cannot create a false alert.
-        media_label = "video" if studio_media.video else "studio update"
-        for follow in ArtistFollow.objects.select_related("user").filter(artist=artist_profile):
-            try:
-                create_notification(
-                    follow.user,
-                    "New Studio update",
-                    f"{artist_profile.brand_name} shared a new {media_label} from the studio.",
-                    "artist_new_studio_story",
-                    {"story_id": studio_media.id, "artist_id": artist_profile.id},
-                )
-            except Exception:
-                logger.exception("Follower Studio notification failed for story %s", studio_media.id)
+        notify_story_followers(studio_media)
 
 
-class ArtistStoryListView(generics.ListAPIView):
+class ArtistStoryListView(generics.ListCreateAPIView):
     serializer_class = ArtistStorySerializer
     permission_classes = [permissions.AllowAny]
     pagination_class = StandardResultsPagination
+
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [permissions.IsAuthenticated()]
+        return [permissions.AllowAny()]
+
+    def get_serializer_class(self):
+        if self.request.method == "POST":
+            return ArtistStoryUploadSerializer
+        return ArtistStorySerializer
 
     def get_queryset(self):
         like_counts = ArtistStudioStoryLike.objects.filter(
@@ -1633,13 +1681,14 @@ class ArtistStoryListView(generics.ListAPIView):
         comment_counts = ArtistStudioStoryComment.objects.filter(
             story_id=OuterRef("pk")
         ).values("story_id").annotate(total=Count("id")).values("total")
-        queryset = ArtistStudioPhoto.objects.filter(
-            artist__user__is_active=True,
-            artist__is_suspended=False,
+        queryset = public_story_queryset().filter(
             created_at__gte=timezone.now() - timedelta(hours=24),
-        ).exclude(
-            models.Q(image="") & models.Q(video="")
-        ).select_related("artist").annotate(
+        ).select_related(
+            "author",
+            "artist",
+            "reshared_story__author",
+            "reshared_story__artist",
+        ).annotate(
             # Correlated counts avoid joining likes and comments together,
             # which can multiply rows and make this home-screen endpoint slow.
             like_count=Coalesce(Subquery(like_counts, output_field=models.IntegerField()), 0),
@@ -1656,16 +1705,80 @@ class ArtistStoryListView(generics.ListAPIView):
             )
         return queryset.order_by("-created_at", "-id")
 
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        artist = get_artist_profile_for_user(request.user)
+        if artist and artist.is_suspended:
+            raise PermissionDenied("Suspended artists cannot publish stories.")
+        duration_seconds = story_video_duration(serializer.validated_data.get("video"))
+        try:
+            story = serializer.save(
+                author=request.user,
+                artist=artist,
+                duration_seconds=duration_seconds,
+            )
+        except Exception:
+            logger.exception("Story persistence failed for user %s", request.user.pk)
+            raise
+        notify_story_followers(story)
+        response_data = ArtistStorySerializer(
+            story,
+            context=self.get_serializer_context(),
+        ).data
+        return Response(response_data, status=status.HTTP_201_CREATED)
+
+
+class ArtistStoryShareView(drf_views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        source = get_object_or_404(
+            public_story_queryset().filter(
+                created_at__gte=timezone.now() - timedelta(hours=24)
+            ).select_related(
+                "author",
+                "artist",
+                "reshared_story__author",
+                "reshared_story__artist",
+            ),
+            pk=pk,
+        )
+        original_story = source.reshared_story or source
+        if original_story.author_id == request.user.id:
+            return Response(
+                {"detail": "You cannot reshare your own story."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        artist = get_artist_profile_for_user(request.user)
+        if artist and artist.is_suspended:
+            raise PermissionDenied("Suspended artists cannot publish stories.")
+        caption = str(request.data.get("caption", "")).strip()
+        if len(caption) > 160:
+            raise ValidationError({"caption": "Captions must be 160 characters or fewer."})
+        story = ArtistStudioPhoto.objects.create(
+            author=request.user,
+            artist=artist,
+            reshared_story=original_story,
+            caption=caption,
+        )
+        notify_story_followers(story)
+        return Response(
+            ArtistStorySerializer(
+                story,
+                context={"request": request},
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
+
 
 class ArtistStoryViewCreateView(drf_views.APIView):
     permission_classes = [permissions.AllowAny]
 
     def post(self, request, pk):
         story = get_object_or_404(
-            ArtistStudioPhoto.objects.filter(
-                artist__user__is_active=True,
-                artist__is_suspended=False,
-                created_at__gte=timezone.now() - timedelta(hours=24),
+            public_story_queryset().filter(
+                created_at__gte=timezone.now() - timedelta(hours=24)
             ),
             pk=pk,
         )
@@ -1692,7 +1805,10 @@ class MyArtistStoryAnalyticsView(drf_views.APIView):
             raise PermissionDenied("Only artists can view Studio Story analytics.")
 
         stories = list(
-            ArtistStudioPhoto.objects.filter(artist=artist)
+            ArtistStudioPhoto.objects.filter(
+                artist=artist,
+                reshared_story__isnull=True,
+            )
             .exclude(models.Q(image="") & models.Q(video=""))
             .select_related("artist")
             .annotate(
@@ -1720,10 +1836,7 @@ class ArtistStoryLikeView(drf_views.APIView):
 
     def post(self, request, pk):
         story = get_object_or_404(
-            ArtistStudioPhoto.objects.filter(
-                artist__user__is_active=True,
-                artist__is_suspended=False,
-            ),
+            public_story_queryset(),
             pk=pk,
         )
         like, created = ArtistStudioStoryLike.objects.get_or_create(
@@ -1735,9 +1848,9 @@ class ArtistStoryLikeView(drf_views.APIView):
             liked = False
         else:
             liked = True
-            if story.artist.user_id != request.user.id:
+            if story.author_id != request.user.id:
                 create_notification(
-                    story.artist.user,
+                    story.author,
                     "New Studio Story like",
                     f"{request.user.username} liked your Studio Story.",
                     "story_like",
@@ -1761,10 +1874,7 @@ class ArtistStoryCommentListCreateView(generics.ListCreateAPIView):
 
     def get_story(self):
         return get_object_or_404(
-            ArtistStudioPhoto.objects.filter(
-                artist__user__is_active=True,
-                artist__is_suspended=False,
-            ),
+            public_story_queryset(),
             pk=self.kwargs["story_id"],
         )
 
@@ -1776,9 +1886,9 @@ class ArtistStoryCommentListCreateView(generics.ListCreateAPIView):
     def perform_create(self, serializer):
         story = self.get_story()
         comment = serializer.save(story=story, customer=self.request.user)
-        if story.artist.user_id != self.request.user.id:
+        if story.author_id != self.request.user.id:
             create_notification(
-                story.artist.user,
+                story.author,
                 "New Studio Story comment",
                 f'{self.request.user.username} commented on your Studio Story: "{comment.text[:100]}"',
                 "story_comment",
@@ -1804,6 +1914,36 @@ class MyArtistStudioPhotoDeleteView(generics.DestroyAPIView):
         if instance.video:
             instance.video.delete(save=False)
         instance.delete()
+
+
+class StoryDeleteView(MyArtistStudioPhotoDeleteView):
+    def get_object(self):
+        story = get_object_or_404(ArtistStudioPhoto, pk=self.kwargs["pk"])
+        if story.author_id != self.request.user.id:
+            raise PermissionDenied("You cannot delete this story.")
+        return story
+
+
+class ArtistStoryReportView(drf_views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        story = get_object_or_404(public_story_queryset(), pk=pk)
+        if story.author_id == request.user.id:
+            return Response(
+                {"detail": "You cannot report your own story."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        reason = str(request.data.get("reason", "")).strip()
+        if not reason:
+            return Response({"detail": "Please specify the problem."}, status=status.HTTP_400_BAD_REQUEST)
+        report = UserReport.objects.create(
+            reporter=request.user,
+            reported_user=story.author,
+            story=story,
+            reason=reason,
+        )
+        return Response({"id": report.id, "status": report.status}, status=status.HTTP_201_CREATED)
 
 
 class CustomerProfileView(generics.RetrieveAPIView):
@@ -1883,7 +2023,16 @@ class AdminUserReportListView(generics.ListAPIView):
     permission_classes = [IsSuperAdmin]
     queryset = UserReport.objects.select_related("reporter", "reported_user", "product").all()
     def list(self, request, *args, **kwargs):
-        data = [{"id": r.id, "reporter": r.reporter.username, "reported_user": r.reported_user.username, "product": r.product.title if r.product else None, "reason": r.reason, "status": r.status, "created_at": r.created_at} for r in self.get_queryset()]
+        data = [{
+            "id": report.id,
+            "reporter": report.reporter.username,
+            "reported_user": report.reported_user.username,
+            "product": report.product.title if report.product else None,
+            "story": report.story_id,
+            "reason": report.reason,
+            "status": report.status,
+            "created_at": report.created_at,
+        } for report in self.get_queryset()]
         return Response(data)
 
 

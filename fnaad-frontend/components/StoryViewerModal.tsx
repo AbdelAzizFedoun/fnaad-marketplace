@@ -64,6 +64,11 @@ type StoryViewerModalProps = {
   onChangeCommentText: (text: string) => void;
   onSubmitComment: () => void;
   onShare: () => void;
+  onReshare: () => void;
+  onReport: () => void;
+  onDelete: () => void;
+  isStoryOwner: boolean;
+  canReshare: boolean;
   onVisitArtist: (artistId: number) => void;
 };
 
@@ -94,6 +99,11 @@ export function StoryViewerModal({
   onChangeCommentText,
   onSubmitComment,
   onShare,
+  onReshare,
+  onReport,
+  onDelete,
+  isStoryOwner,
+  canReshare,
   onVisitArtist,
 }: StoryViewerModalProps) {
   const styles = useMemo(() => createStyles(colors, layout), [colors, layout]);
@@ -117,7 +127,7 @@ export function StoryViewerModal({
         {activeStory && activeStoryGroup ? (
           <View style={styles.viewer}>
             {activeStory.media_type === "text" ? (
-              <View style={styles.textStatus}>
+              <View style={[styles.textStatus, { backgroundColor: activeStory.background_color }]}>
                 <Ionicons name="chatbubble-ellipses-outline" size={30} color={colors.accent} />
                 <Text style={styles.textStatusBody}>{activeStory.caption}</Text>
               </View>
@@ -153,14 +163,14 @@ export function StoryViewerModal({
                 ))}
               </View>
               <View style={styles.artistHeader}>
-                {activeStoryGroup.artistAvatar ? (
-                  <Image source={{ uri: resolveMediaUrl(activeStoryGroup.artistAvatar)! }} style={styles.headerAvatar} />
+                {activeStoryGroup.authorAvatar ? (
+                  <Image source={{ uri: resolveMediaUrl(activeStoryGroup.authorAvatar)! }} style={styles.headerAvatar} />
                 ) : (
                   <View style={styles.headerAvatarFallback}>
-                    <Text style={styles.headerInitial}>{activeStoryGroup.artistName.slice(0, 1).toUpperCase()}</Text>
+                    <Text style={styles.headerInitial}>{activeStoryGroup.authorName.slice(0, 1).toUpperCase()}</Text>
                   </View>
                 )}
-                <Text style={styles.artistName} numberOfLines={1}>{activeStoryGroup.artistName}</Text>
+                <Text style={styles.artistName} numberOfLines={1}>{activeStoryGroup.authorName}</Text>
                 <Text style={styles.publishedAt}>{formatStoryAge(activeStory.created_at, t)}</Text>
                 <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel={t("closeStory")}>
                   <Ionicons name="close" size={28} color="#FFFFFF" />
@@ -170,6 +180,11 @@ export function StoryViewerModal({
 
             <View style={styles.bottomOverlay} pointerEvents="box-none">
               {activeStory.caption ? <Text style={styles.caption}>{activeStory.caption}</Text> : null}
+              {activeStory.reshared_from ? (
+                <Text style={styles.attribution}>
+                  {t("storySharedFrom", { author: activeStory.reshared_from.author_name })}
+                </Text>
+              ) : null}
               <View style={styles.actions}>
                 <Pressable
                   style={styles.actionButton}
@@ -198,18 +213,49 @@ export function StoryViewerModal({
                 >
                   <Ionicons name="share-social-outline" size={20} color="#FFFFFF" />
                 </Pressable>
+                {canReshare ? (
+                  <Pressable
+                    style={styles.actionButton}
+                    onPress={onReshare}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("addToMyStory")}
+                  >
+                    <Ionicons name="repeat-outline" size={21} color="#FFFFFF" />
+                  </Pressable>
+                ) : null}
+                {!isStoryOwner ? (
+                  <Pressable
+                    style={styles.actionButton}
+                    onPress={onReport}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("storyReport")}
+                  >
+                    <Ionicons name="flag-outline" size={19} color="#FFFFFF" />
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    style={styles.actionButton}
+                    onPress={onDelete}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("storyDelete")}
+                  >
+                    <Ionicons name="trash-outline" size={19} color="#FFFFFF" />
+                  </Pressable>
+                )}
               </View>
 
               {storyActionError ? <Text style={styles.actionError}>{storyActionError}</Text> : null}
 
-              <Pressable
-                style={styles.shopButton}
-                onPress={() => onVisitArtist(activeStoryGroup.artistId)}
-                accessibilityRole="button"
-              >
-                <Text style={styles.shopText}>{t("shopThisArtist")}</Text>
-                <Ionicons name="arrow-forward" size={16} color={colors.accentText} />
-              </Pressable>
+              {activeStory.artist_id ? (
+                <Pressable
+                  style={styles.shopButton}
+                  onPress={() => onVisitArtist(activeStory.artist_id!)}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.shopText}>{t("shopThisArtist")}</Text>
+                  <Ionicons name="arrow-forward" size={16} color={colors.accentText} />
+                </Pressable>
+              ) : null}
 
               {storyCommentsVisible ? (
                 <View style={styles.commentsPanel}>
@@ -279,7 +325,7 @@ function createStyles(
     },
     media: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
     mediaFallback: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
-    textStatus: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", padding: 30, backgroundColor: "#17121B" },
+    textStatus: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", padding: 30 },
     textStatusBody: { color: "#FFFFFF", fontSize: 22, lineHeight: 30, fontWeight: "700", textAlign: "center", marginTop: 16 },
     previousArea: { position: "absolute", top: 60, bottom: 110, left: 0, width: "35%", zIndex: 1 },
     nextArea: { position: "absolute", top: 60, bottom: 110, right: 0, width: "65%", zIndex: 1 },
@@ -296,10 +342,11 @@ function createStyles(
     publishedAt: { flex: 1, color: "rgba(255,255,255,0.78)", fontSize: 11 },
     bottomOverlay: { position: "absolute", left: 0, right: 0, bottom: 0, padding: 16, paddingTop: 36, gap: 10, backgroundColor: "rgba(0,0,0,0.62)", zIndex: 2 },
     caption: { color: "#FFFFFF", fontSize: 14, lineHeight: 20 },
-    actions: { flexDirection: "row", alignItems: "center", gap: 20 },
+    actions: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 16 },
     actionButton: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 36 },
     actionText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
     actionError: { color: "#FFD4D4", fontSize: 12 },
+    attribution: { color: "rgba(255,255,255,0.82)", fontSize: 11, fontStyle: "italic" },
     shopButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, alignSelf: "stretch", minHeight: 46, borderRadius: 24, backgroundColor: colors.accent },
     shopText: { color: colors.accentText, fontSize: 13, fontWeight: "800" },
     commentsPanel: { padding: 10, borderRadius: 12, backgroundColor: "rgba(0,0,0,0.55)", gap: 8 },

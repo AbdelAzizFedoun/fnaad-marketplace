@@ -149,6 +149,13 @@ class UserReport(models.Model):
     reporter = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="submitted_user_reports")
     reported_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="received_user_reports")
     product = models.ForeignKey(Product, null=True, blank=True, on_delete=models.CASCADE, related_name="user_reports")
+    story = models.ForeignKey(
+        "accounts.ArtistStudioPhoto",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="user_reports",
+    )
     reason = models.TextField()
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_OPEN)
     created_at = models.DateTimeField(auto_now_add=True)

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Image as NativeImage,
   type LayoutChangeEvent,
@@ -26,6 +27,7 @@ import IconWallpaper from "../../components/IconWallpaper";
 import { ArtworkCard } from "../../components/ArtworkCard";
 import { HomeFilterModal } from "../../components/HomeFilterModal";
 import { StoryViewerModal } from "../../components/StoryViewerModal";
+import { StoryComposerModal } from "../../components/StoryComposerModal";
 import {
   CATEGORIES,
   MOODS,
@@ -51,8 +53,12 @@ import {
   getFavoriteIds,
   getFeaturedArtists,
   getStoryComments,
+  deleteStory,
+  publishStoryMedia,
+  reportStory,
   recordStoryView,
   resolveMediaUrl,
+  shareStoryToMyStory,
   toggleFavorite,
   toggleStoryLike,
   unwrapList,
@@ -151,8 +157,9 @@ export default function GalleryScreen() {
   const [spotlight, setSpotlight] = useState<SpotlightProduct[]>([]);
   const [remoteFeaturedArtists, setRemoteFeaturedArtists] = useState<FeaturedArtist[]>([]);
   const [stories, setStories] = useState<ArtistStory[]>([]);
-  const [activeStoryArtistId, setActiveStoryArtistId] = useState<number | null>(null);
+  const [activeStoryAuthorId, setActiveStoryAuthorId] = useState<number | null>(null);
   const [activeStoryIndex, setActiveStoryIndex] = useState(0);
+  const [storyComposerVisible, setStoryComposerVisible] = useState(false);
   const [storyComments, setStoryComments] = useState<ArtistStoryComment[]>([]);
   const [storyCommentsVisible, setStoryCommentsVisible] = useState(false);
   const [storyCommentsLoading, setStoryCommentsLoading] = useState(false);
@@ -177,23 +184,24 @@ export default function GalleryScreen() {
 
   const hasActiveSearchOrFilter = Boolean(debouncedSearch || activeFilterCount > 0);
 
-  const storyArtists = useMemo<ArtistStoryGroup[]>(() => {
-    const storiesByArtist = new Map<number, ArtistStory[]>();
+  const storyAuthors = useMemo<ArtistStoryGroup[]>(() => {
+    const storiesByAuthor = new Map<number, ArtistStory[]>();
     for (const story of stories) {
-      const artistStories = storiesByArtist.get(story.artist_id) || [];
-      artistStories.push(story);
-      storiesByArtist.set(story.artist_id, artistStories);
+      const authorStories = storiesByAuthor.get(story.author_id) || [];
+      authorStories.push(story);
+      storiesByAuthor.set(story.author_id, authorStories);
     }
-    return Array.from(storiesByArtist, ([artistId, media]) => ({
-      artistId,
-      artistName: media[0].artist_name,
-      artistAvatar: media[0].artist_avatar,
+    return Array.from(storiesByAuthor, ([authorId, media]) => ({
+      authorId,
+      authorName: media[0].author_name,
+      authorAvatar: media[0].author_avatar,
+      authorArtistId: media[0].author_artist_id,
       media: [...media].sort((a, b) => a.created_at.localeCompare(b.created_at)),
     }));
   }, [stories]);
 
-  const activeStoryGroupIndex = storyArtists.findIndex((artist) => artist.artistId === activeStoryArtistId);
-  const activeStoryGroup = activeStoryGroupIndex >= 0 ? storyArtists[activeStoryGroupIndex] : undefined;
+  const activeStoryGroupIndex = storyAuthors.findIndex((author) => author.authorId === activeStoryAuthorId);
+  const activeStoryGroup = activeStoryGroupIndex >= 0 ? storyAuthors[activeStoryGroupIndex] : undefined;
   const activeStory = activeStoryGroup?.media[activeStoryIndex];
 
   const fallbackArtworkByArtist = useMemo(() => {
@@ -345,7 +353,7 @@ export default function GalleryScreen() {
     useCallback(() => {
       let isActive = true;
       api
-        .get("/catalog/stories/?page_size=10", { timeout: 15000 })
+        .get("/catalog/stories/?page_size=50", { timeout: 15000 })
         .then((response) => {
           if (isActive) setStories(unwrapList<ArtistStory>(response.data));
         })
@@ -361,14 +369,14 @@ export default function GalleryScreen() {
     if (!storyId || !stories.length) return;
     const story = stories.find((item) => item.id === storyId);
     if (story) {
-      const artist = storyArtists.find((item) => item.artistId === story.artist_id);
-      if (artist) {
-        setActiveStoryArtistId(artist.artistId);
-        setActiveStoryIndex(Math.max(0, artist.media.findIndex((item) => item.id === story.id)));
+      const author = storyAuthors.find((item) => item.authorId === story.author_id);
+      if (author) {
+        setActiveStoryAuthorId(author.authorId);
+        setActiveStoryIndex(Math.max(0, author.media.findIndex((item) => item.id === story.id)));
       }
     }
     router.setParams({ storyId: undefined });
-  }, [router, storyIdParam, stories, storyArtists]);
+  }, [router, storyIdParam, stories, storyAuthors]);
 
   useEffect(() => {
     setStoryComments([]);
@@ -665,13 +673,81 @@ export default function GalleryScreen() {
   };
 
   const shareActiveStory = () => {
-    if (!activeStory || !activeStoryGroup) return;
+    if (!activeStory) return;
     const mediaUrl = resolveMediaUrl(activeStory.media_type === "video" ? activeStory.video : activeStory.image);
     Share.share({
-      message: `${activeStoryGroup.artistName} on FNAAD${activeStory.caption ? `: ${activeStory.caption}` : ""}${mediaUrl ? ` ${mediaUrl}` : ""}`,
+      message: `${activeStory.author_name} on FNAAD${activeStory.caption ? `: ${activeStory.caption}` : ""}${mediaUrl ? ` ${mediaUrl}` : ""}`,
     }).catch((error) => {
       setStoryActionError(error.message || t("storyShareFailed"));
     });
+  };
+
+  const reshareActiveStory = async () => {
+    if (!activeStory || storyLikeSaving) return;
+    if (!loggedIn) {
+      router.push("/login");
+      return;
+    }
+    if (!isOnline) {
+      notifyOffline(t("offlineActionComment") || "share a story");
+      return;
+    }
+    setStoryLikeSaving(true);
+    setStoryActionError("");
+    try {
+      const { data } = await shareStoryToMyStory(activeStory.id);
+      setStories((current) => [data, ...current.filter((story) => story.id !== data.id)]);
+      setStoryActionError(t("storyAddedToMyStory"));
+    } catch (error: any) {
+      setStoryActionError(error?.response?.data?.detail || t("storyShareFailed"));
+    } finally {
+      setStoryLikeSaving(false);
+    }
+  };
+
+  const submitStoryReport = async (reason: string) => {
+    if (!activeStory) return;
+    if (!loggedIn) {
+      router.push("/login");
+      return;
+    }
+    try {
+      await reportStory(activeStory.id, reason);
+      setStoryActionError(t("storyReported"));
+    } catch (error: any) {
+      setStoryActionError(error?.response?.data?.detail || t("storyReportFailed"));
+    }
+  };
+
+  const promptStoryReport = () => {
+    if (!activeStory) return;
+    Alert.alert(t("storyReport"), undefined, [
+      { text: t("storyReportSpam"), onPress: () => void submitStoryReport(t("storyReportSpam")) },
+      { text: t("storyReportInappropriate"), onPress: () => void submitStoryReport(t("storyReportInappropriate")) },
+      { text: t("storyReportCopyright"), onPress: () => void submitStoryReport(t("storyReportCopyright")) },
+      { text: t("cancel"), style: "cancel" },
+    ]);
+  };
+
+  const deleteActiveStory = () => {
+    if (!activeStory) return;
+    Alert.alert(t("storyDelete"), t("storyDeleteConfirm"), [
+      { text: t("cancel"), style: "cancel" },
+      {
+        text: t("storyDelete"),
+        style: "destructive",
+        onPress: () => {
+          void deleteStory(activeStory.id)
+            .then(() => {
+              setStories((current) => current.filter((story) => story.id !== activeStory.id));
+              setActiveStoryAuthorId(null);
+            })
+            .catch((error) => {
+              setStoryActionError(error?.response?.data?.detail || t("storyDeleteFailed"));
+            });
+        },
+      },
+    ]);
   };
 
   const handlePreviousStory = useCallback(() => {
@@ -680,27 +756,27 @@ export default function GalleryScreen() {
       return;
     }
     if (activeStoryGroupIndex > 0) {
-      const prevArtist = storyArtists[activeStoryGroupIndex - 1];
-      setActiveStoryArtistId(prevArtist.artistId);
-      setActiveStoryIndex(Math.max(0, prevArtist.media.length - 1));
+      const prevAuthor = storyAuthors[activeStoryGroupIndex - 1];
+      setActiveStoryAuthorId(prevAuthor.authorId);
+      setActiveStoryIndex(Math.max(0, prevAuthor.media.length - 1));
       return;
     }
-    setActiveStoryArtistId(null);
-  }, [activeStoryIndex, activeStoryGroupIndex, storyArtists]);
+    setActiveStoryAuthorId(null);
+  }, [activeStoryIndex, activeStoryGroupIndex, storyAuthors]);
 
   const handleNextStory = useCallback(() => {
     if (activeStoryGroup && activeStoryIndex < activeStoryGroup.media.length - 1) {
       setActiveStoryIndex((idx) => idx + 1);
       return;
     }
-    if (activeStoryGroupIndex >= 0 && activeStoryGroupIndex < storyArtists.length - 1) {
-      const nextArtist = storyArtists[activeStoryGroupIndex + 1];
-      setActiveStoryArtistId(nextArtist.artistId);
+    if (activeStoryGroupIndex >= 0 && activeStoryGroupIndex < storyAuthors.length - 1) {
+      const nextAuthor = storyAuthors[activeStoryGroupIndex + 1];
+      setActiveStoryAuthorId(nextAuthor.authorId);
       setActiveStoryIndex(0);
       return;
     }
-    setActiveStoryArtistId(null);
-  }, [activeStoryGroup, activeStoryIndex, activeStoryGroupIndex, storyArtists]);
+    setActiveStoryAuthorId(null);
+  }, [activeStoryGroup, activeStoryIndex, activeStoryGroupIndex, storyAuthors]);
 
   if (initializing) {
     return (
@@ -881,7 +957,7 @@ export default function GalleryScreen() {
         />
 
         <StoryViewerModal
-          visible={activeStoryArtistId !== null && !!activeStory}
+          visible={activeStoryAuthorId !== null && !!activeStory}
           activeStory={activeStory}
           activeStoryGroup={activeStoryGroup}
           activeStoryIndex={activeStoryIndex}
@@ -895,7 +971,7 @@ export default function GalleryScreen() {
           colors={colors}
           layout={layout}
           t={t}
-          onClose={() => setActiveStoryArtistId(null)}
+          onClose={() => setActiveStoryAuthorId(null)}
           onPrevious={handlePreviousStory}
           onNext={handleNextStory}
           onToggleLike={() => void handleToggleStoryLike()}
@@ -903,9 +979,34 @@ export default function GalleryScreen() {
           onChangeCommentText={setStoryCommentText}
           onSubmitComment={() => void submitStoryComment()}
           onShare={shareActiveStory}
+          onReshare={() => void reshareActiveStory()}
+          onReport={promptStoryReport}
+          onDelete={deleteActiveStory}
+          isStoryOwner={!!activeStory && activeStory.author_id === user?.id}
+          canReshare={!!activeStory && activeStory.author_id !== user?.id}
           onVisitArtist={(artistId) => {
-            setActiveStoryArtistId(null);
+            setActiveStoryAuthorId(null);
             router.push(`/artist/${artistId}`);
+          }}
+        />
+
+        <StoryComposerModal
+          visible={storyComposerVisible}
+          colors={colors}
+          layout={layout}
+          t={t}
+          onClose={() => setStoryComposerVisible(false)}
+          onPublish={async (media, caption, backgroundColor, onUploadProgress) => {
+            if (!loggedIn) {
+              router.push("/login");
+              throw new Error(t("storyPublishFailed"));
+            }
+            if (!isOnline) {
+              notifyOffline(t("offlineActionComment") || "post a story");
+              throw new Error(t("storyPublishFailed"));
+            }
+            const { data } = await publishStoryMedia(media, caption, backgroundColor, onUploadProgress);
+            setStories((current) => [data, ...current.filter((story) => story.id !== data.id)]);
           }}
         />
 
@@ -930,7 +1031,7 @@ export default function GalleryScreen() {
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
             ListHeaderComponent={
               <View style={styles.discoveryHeader}>
-                {!hasActiveSearchOrFilter && (
+                {!hasActiveSearchOrFilter && (loggedIn || storyAuthors.length > 0) && (
                   <View
                     onLayout={recordSectionOffset("home")}
                     style={[styles.welcomeHero, styles.editorialHero, layout.isPhone && styles.editorialHeroMobile]}
@@ -1054,36 +1155,58 @@ export default function GalleryScreen() {
                   </ScrollView>
                 </View>
 
-                {!hasActiveSearchOrFilter && storyArtists.length > 0 && (
+                {!hasActiveSearchOrFilter && (
                   <View style={styles.storiesSection}>
                     <Text style={styles.sectionTitle}>{t("studioStoriesTitle")}</Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.storiesRail}>
-                      {storyArtists.map((artist) => (
+                      {loggedIn && (
                         <Pressable
-                          key={artist.artistId}
+                          style={styles.storyArtistButton}
+                          onPress={() => setStoryComposerVisible(true)}
+                          accessibilityRole="button"
+                          accessibilityLabel={t("yourStory")}
+                        >
+                          <View style={[styles.storyRing, styles.addStoryRing]}>
+                            {user?.profile_photo ? (
+                              <Image source={{ uri: resolveMediaUrl(user.profile_photo)! }} style={styles.storyAvatar} />
+                            ) : (
+                              <View style={styles.storyAvatarFallback}>
+                                <Ionicons name="add" size={26} color={colors.accent} />
+                              </View>
+                            )}
+                            <View style={styles.addStoryBadge}>
+                              <Ionicons name="add" size={13} color={colors.accentText} />
+                            </View>
+                          </View>
+                          <Text style={styles.storyArtistLabel} numberOfLines={1}>{t("yourStory")}</Text>
+                        </Pressable>
+                      )}
+                      {storyAuthors.map((author) => (
+                        <Pressable
+                          key={author.authorId}
                           style={styles.storyArtistButton}
                           onPress={() => {
-                            setActiveStoryArtistId(artist.artistId);
+                            setActiveStoryAuthorId(author.authorId);
                             setActiveStoryIndex(0);
                           }}
                           accessibilityRole="button"
-                          accessibilityLabel={t("viewArtistStudioStories", { artist: artist.artistName })}
+                          accessibilityLabel={t("viewStory", { author: author.authorName })}
                         >
                           <View style={styles.storyRing}>
-                            {artist.artistAvatar ? (
-                              <Image source={{ uri: resolveMediaUrl(artist.artistAvatar)! }} style={styles.storyAvatar} />
+                            {author.authorAvatar ? (
+                              <Image source={{ uri: resolveMediaUrl(author.authorAvatar)! }} style={styles.storyAvatar} />
                             ) : (
                               <View style={styles.storyAvatarFallback}>
-                                <Text style={styles.storyAvatarInitial}>{artist.artistName.slice(0, 1).toUpperCase()}</Text>
+                                <Text style={styles.storyAvatarInitial}>{author.authorName.slice(0, 1).toUpperCase()}</Text>
                               </View>
                             )}
-                            {artist.media.some((story) => story.media_type === "video") && (
+                            {author.media.some((story) => story.media_type === "video") && (
                               <View style={styles.storyVideoBadge}>
                                 <Ionicons name="play" size={10} color={colors.accentText} />
                               </View>
                             )}
                           </View>
-                          <Text style={styles.storyArtistLabel} numberOfLines={1}>{artist.artistName}</Text>
+                          <Text style={styles.storyArtistLabel} numberOfLines={1}>{author.authorName}</Text>
                         </Pressable>
                       ))}
                     </ScrollView>
@@ -1748,6 +1871,8 @@ function createStyles(
     storiesRail: { gap: 14, paddingVertical: 3, paddingHorizontal: 2 },
     storyArtistButton: { width: 70, alignItems: "center", gap: 5 },
     storyRing: { width: 62, height: 62, borderRadius: 31, borderWidth: 2, borderColor: colors.accent, padding: 3, position: "relative" },
+    addStoryRing: { borderColor: colors.border },
+    addStoryBadge: { position: "absolute", right: -3, bottom: -3, width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent, borderWidth: 2, borderColor: colors.background },
     storyAvatar: { width: "100%", height: "100%", borderRadius: 28 },
     storyAvatarFallback: { width: "100%", height: "100%", borderRadius: 28, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface },
     storyAvatarInitial: { color: colors.accent, fontSize: 21, fontWeight: "800" },

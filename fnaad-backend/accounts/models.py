@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.core.validators import RegexValidator
 from django.db import models
@@ -136,11 +137,30 @@ class ArtistProfile(models.Model):
 
 
 class ArtistStudioPhoto(models.Model):
-    artist = models.ForeignKey(ArtistProfile, on_delete=models.CASCADE, related_name="studio_photos")
+    artist = models.ForeignKey(
+        ArtistProfile,
+        on_delete=models.CASCADE,
+        related_name="studio_photos",
+        null=True,
+        blank=True,
+    )
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="stories",
+    )
+    reshared_story = models.ForeignKey(
+        "self",
+        on_delete=models.CASCADE,
+        related_name="reshares",
+        null=True,
+        blank=True,
+    )
     image = models.ImageField(upload_to="artists/studio/", null=True, blank=True)
     video = models.FileField(storage=studio_video_storage, upload_to="artists/studio/videos/", blank=True)
     duration_seconds = models.PositiveSmallIntegerField(null=True, blank=True)
     caption = models.CharField(max_length=160, blank=True)
+    background_color = models.CharField(max_length=7, default="#17121B")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -148,17 +168,24 @@ class ArtistStudioPhoto(models.Model):
         indexes = [
             models.Index(fields=["-created_at", "-id"], name="studio_photo_recent_idx"),
             models.Index(fields=["artist", "-created_at"], name="studio_photo_artist_idx"),
+            models.Index(fields=["author", "-created_at"], name="studio_story_author_idx"),
         ]
         constraints = [
             models.CheckConstraint(
                 condition=(
-                    models.Q(image__isnull=False, image__gt="", video="")
-                    | models.Q(image="", video__gt="")
-                    | models.Q(image="", video="", caption__gt="")
+                    models.Q(image__isnull=False, image__gt="", video="", reshared_story__isnull=True)
+                    | models.Q(image="", video__gt="", reshared_story__isnull=True)
+                    | models.Q(image="", video="", caption__gt="", reshared_story__isnull=True)
+                    | models.Q(image="", video="", reshared_story__isnull=False)
                 ),
                 name="studio_media_exactly_one_file",
             ),
         ]
+
+    def save(self, *args, **kwargs):
+        if not self.author_id and self.artist_id:
+            self.author_id = self.artist.user_id
+        super().save(*args, **kwargs)
 
 
 class ArtistStudioStoryLike(models.Model):
