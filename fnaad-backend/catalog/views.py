@@ -95,7 +95,6 @@ def user_is_artist(user):
         and (
             getattr(user, "role", None) in (user.ROLE_ARTIST, user.ROLE_SUPERADMIN)
             or getattr(user, "is_artist", False)
-            or hasattr(user, "artist_profile")
         )
     )
 
@@ -2301,6 +2300,7 @@ class SiteSettingsView(generics.RetrieveUpdateAPIView):
     def get_object(self):
         return SiteSettings.get_solo()
 
+
 class PublicArtistListView(generics.ListAPIView):
     """Public featured artists list across the entire approved catalog."""
 
@@ -2324,17 +2324,43 @@ class PublicArtistListView(generics.ListAPIView):
             .annotate(total=Count("id"))
             .values("total")
         )
+        featured_artwork_images = (
+            ProductImage.objects.filter(
+                product__artist_id=OuterRef("pk"),
+                product__status=Product.STATUS_APPROVED,
+                product__is_public_visible=True,
+            )
+            .filter(
+                models.Q(product__public_visibility_expires_at__isnull=True)
+                | models.Q(product__public_visibility_expires_at__gte=now)
+            )
+            .filter(models.Q(thumbnail__gt="") | models.Q(image__gt=""))
+            .annotate(
+                preferred_image=models.Case(
+                    models.When(thumbnail__gt="", then=models.F("thumbnail")),
+                    default=models.F("image"),
+                    output_field=models.CharField(),
+                )
+            )
+            .order_by("-product__created_at", "-product_id", "-is_primary", "order", "id")
+            .values("preferred_image")[:1]
+        )
         queryset = (
             ArtistProfile.objects.filter(
                 is_suspended=False,
                 user__is_active=True,
                 user__is_paused=False,
             )
+            .select_related("user")
             .annotate(
                 approved_product_count=Coalesce(
                     Subquery(approved_products, output_field=models.IntegerField()),
                     0,
-                )
+                ),
+                featured_artwork_path=Subquery(
+                    featured_artwork_images,
+                    output_field=models.CharField(),
+                ),
             )
             .filter(approved_product_count__gt=0)
         )
@@ -2380,7 +2406,7 @@ class ArtistCallBackdropView(drf_views.APIView):
                 | models.Q(product__public_visibility_expires_at__gte=now)
             )
             .filter(models.Q(thumbnail__gt="") | models.Q(image__gt=""))
-            .order_by("-product__created_at", "-is_primary", "order", "id")
+            .order_by("-product__created_at", "-product_id", "-is_primary", "order", "id")
             .first()
         )
         if product_image is None:
@@ -2398,7 +2424,7 @@ class ArtistProfileDetailView(generics.RetrieveAPIView):
     permission_classes = [permissions.AllowAny]
 
     def get_queryset(self):
-        return ArtistProfile.objects.all()
+        return ArtistProfile.objects.select_related("user")
 
 
 class ArtistFollowToggleView(drf_views.APIView):

@@ -6,6 +6,7 @@ import { useTheme } from "../context/ThemeContext";
 import { useLanguage } from "../context/LanguageContext";
 import { useResponsiveLayout } from "../hooks/useResponsiveLayout";
 import { Ionicons } from "@expo/vector-icons";
+import GoogleAuthFlow from "../components/GoogleAuthFlow";
 
 export default function RoleSelectScreen() {
   const router = useRouter();
@@ -127,6 +128,13 @@ export default function RoleSelectScreen() {
           <Text style={styles.btnText}>{t("continue")}</Text>
           <Ionicons name="arrow-forward" size={18} color={colors.accentText} style={{ marginLeft: 6 }} />
         </Pressable>
+
+        <View style={styles.googleDivider}>
+          <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+          <Text style={[styles.dividerLabel, { color: colors.textMuted }]}>{t("orContinueWith")}</Text>
+          <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+        </View>
+        <GoogleAuthFlow initialRole={selected} />
 
         <Pressable onPress={() => router.push("/login")} style={styles.loginRow}>
           <Text style={styles.loginPrompt}>{t("alreadyHaveAccountPrompt") || "Already have an account?"} </Text>
@@ -294,6 +302,9 @@ function createStyles(
       fontWeight: "700",
       fontSize: 15,
     },
+    googleDivider: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 18, marginBottom: 10 },
+    dividerLine: { flex: 1, height: 1 },
+    dividerLabel: { fontSize: 12 },
     loginRow: {
       flexDirection: "row",
       justifyContent: "center",

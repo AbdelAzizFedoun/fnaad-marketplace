@@ -1,5 +1,46 @@
-node_modules
-.expo
-dist
-web-build
+**/.gradle-home/**
+../.gradle-home/**
+
+# Dependencies and local caches are installed by EAS during the build.
+node_modules/
+**/node_modules/**
+.expo/
+**/.expo/**
+.npm/
+.yarn/
+
+# Native build output and local Android tooling.
+android/.gradle/
+android/build/
+android/app/build/
+android/.cxx/
+android/gradle/
+android/local.properties
+**/build/
+**/.cxx/
+
+# Generated web/build artifacts and logs.
+dist/
+web-build/
 *.log
+*.zip
+*.apk
+*.aab
+
+# Repository metadata and local backups are not needed by EAS.
+.git/
+.git_backup/
+.git_disabled/
+**/.git/**
+**/.git_backup/**
+**/.git_disabled/**
+
+# Local machine files.
+.DS_Store
+Thumbs.db
+*.tmp
+
+# Never upload local environment secrets.
+.env
+.env.*
+!.env.example

@@ -34,6 +34,7 @@ export type FeaturedArtist = {
   id: number;
   brand_name: string;
   avatar: string | null;
+  featured_artwork_image?: string | null;
   region?: string | null;
   region_display?: string | null;
   is_verified: boolean;
@@ -41,6 +42,7 @@ export type FeaturedArtist = {
   artist_of_week_note?: string;
   approved_product_count?: number;
   is_online?: boolean;
+  last_seen?: string | null;
 };
 
 export type ArtistStory = {
@@ -121,7 +123,7 @@ export const MOODS = [
   { value: "minimal", labelKey: "mood_minimal", icon: "remove-outline" },
 ] as const;
 
-const LOCALE_MAP: Record<LanguageCode, string> = {
+export const LOCALE_MAP: Record<LanguageCode, string> = {
   fr: "fr-FR",
   en: "en-US",
   es: "es-ES",

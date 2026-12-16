@@ -8,6 +8,7 @@ import { useLanguage } from "../context/LanguageContext";
 import { useTheme } from "../context/ThemeContext";
 import { useResponsiveLayout } from "../hooks/useResponsiveLayout";
 import { Ionicons } from "@expo/vector-icons";
+import GoogleAuthFlow from "../components/GoogleAuthFlow";
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -112,6 +113,13 @@ export default function LoginScreen() {
           <Text style={styles.btnText}>{loading ? "..." : t("loginBtn")}</Text>
         </Pressable>
 
+        <View style={styles.googleDivider}>
+          <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+          <Text style={[styles.dividerLabel, { color: colors.textMuted }]}>{t("orContinueWith")}</Text>
+          <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+        </View>
+        <GoogleAuthFlow />
+
         <Pressable onPress={() => router.push("/forgot-password")}>
           <Text style={styles.forgotLink}>Forgot password?</Text>
         </Pressable>
@@ -147,6 +155,9 @@ function createStyles(
     passwordToggle: { minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center" },
     btn: { backgroundColor: colors.accent, borderRadius: 8, padding: 14, alignItems: "center", marginTop: 8 },
     btnText: { color: colors.accentText, fontWeight: "700", fontSize: 13 },
+    googleDivider: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 18, marginBottom: 10 },
+    dividerLine: { flex: 1, height: 1 },
+    dividerLabel: { fontSize: 12 },
     reactivateBtn: { borderWidth: 1, borderColor: colors.accent, borderRadius: 8, padding: 13, alignItems: "center", marginBottom: 8 },
     reactivateText: { color: colors.accent, fontWeight: "700", fontSize: 13 },
     forgotLink: { color: colors.accent, textAlign: "center", marginTop: 18, fontSize: 12, fontWeight: "600" },

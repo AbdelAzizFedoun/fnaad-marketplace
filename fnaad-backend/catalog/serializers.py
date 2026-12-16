@@ -1,5 +1,7 @@
 from rest_framework import serializers
 from .models import Product, ProductImage, Conversation, Message, Favorite, Review, CommissionRequest, CommissionResponse, SiteSettings, CreationEvidence
+from .storage import product_media_storage
+from accounts.presence import ONLINE_THRESHOLD_SECONDS, is_user_online
 from social.models import Comment
 from django.db.models import Q
 from django.utils import timezone
@@ -8,7 +10,44 @@ from datetime import timedelta
 from urllib.parse import urlsplit, urlunsplit
 
 
-ONLINE_THRESHOLD_SECONDS = 60
+def normalize_public_media_url(url, request=None):
+    """Collapse repeated Cloudinary prefixes and make local media paths absolute."""
+    if not url:
+        return None
+    if url.startswith(("https://", "http://")):
+        from django.conf import settings
+
+        prefix = str(
+            getattr(settings, "CLOUDINARY_STORAGE", {}).get("PREFIX", "")
+        ).strip("/")
+        parsed_url = urlsplit(url)
+        if (
+            prefix
+            and parsed_url.hostname
+            and (
+                parsed_url.hostname == "cloudinary.com"
+                or parsed_url.hostname.endswith(".cloudinary.com")
+            )
+        ):
+            duplicate_prefix = f"/{prefix}/{prefix}/"
+            normalized_path = parsed_url.path
+            while duplicate_prefix in normalized_path:
+                normalized_path = normalized_path.replace(
+                    duplicate_prefix, f"/{prefix}/"
+                )
+            if normalized_path != parsed_url.path:
+                url = urlunsplit(parsed_url._replace(path=normalized_path))
+        return url
+
+    from django.conf import settings
+
+    if request:
+        return request.build_absolute_uri(url)
+    base = getattr(settings, "SITE_BASE_URL", "").rstrip("/")
+    if base:
+        return f"{base}{url}"
+    return url
+
 
 class SiteSettingsSerializer(serializers.ModelSerializer):
     class Meta:
@@ -40,44 +79,11 @@ class ProductImageSerializer(serializers.ModelSerializer):
         """
         if not field_value:
             return None
-        # Cloudinary storage may apply PREFIX to a name that already contains it.
         try:
             url = field_value.url
         except Exception:
             return None
-        if url and (url.startswith("https://") or url.startswith("http://")):
-            from django.conf import settings
-
-            prefix = str(
-                getattr(settings, "CLOUDINARY_STORAGE", {}).get("PREFIX", "")
-            ).strip("/")
-            parsed_url = urlsplit(url)
-            if (
-                prefix
-                and parsed_url.hostname
-                and (
-                    parsed_url.hostname == "cloudinary.com"
-                    or parsed_url.hostname.endswith(".cloudinary.com")
-                )
-            ):
-                duplicate_prefix = f"/{prefix}/{prefix}/"
-                normalized_path = parsed_url.path
-                while duplicate_prefix in normalized_path:
-                    normalized_path = normalized_path.replace(
-                        duplicate_prefix, f"/{prefix}/"
-                    )
-                if normalized_path != parsed_url.path:
-                    url = urlunsplit(parsed_url._replace(path=normalized_path))
-            return url
-        # Relative path (local dev): make it absolute.
-        from django.conf import settings
-        request = self.context.get("request")
-        if request:
-            return request.build_absolute_uri(url)
-        base = getattr(settings, "SITE_BASE_URL", "").rstrip("/")
-        if base:
-            return f"{base}{url}"
-        return url
+        return normalize_public_media_url(url, request=self.context.get("request"))
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -490,10 +496,7 @@ class ConversationSerializer(serializers.ModelSerializer):
             else:
                 other_user = obj.direct_artist.user if obj.direct_artist else obj.commission_response.artist.user
 
-        if other_user.last_seen is None:
-            return False
-
-        return timezone.now() - other_user.last_seen < timedelta(seconds=ONLINE_THRESHOLD_SECONDS)
+        return is_user_online(other_user)
 
     def get_other_user_typing(self, obj):
         request = self.context.get("request")
@@ -727,7 +730,9 @@ class FeaturedArtistSerializer(serializers.ModelSerializer):
 
     region_display = serializers.CharField(source="get_region_display", read_only=True)
     approved_product_count = serializers.IntegerField(read_only=True)
+    featured_artwork_image = serializers.SerializerMethodField()
     is_online = serializers.SerializerMethodField()
+    last_seen = serializers.DateTimeField(source="user.last_seen", read_only=True)
 
     class Meta:
         model = ArtistProfile
@@ -735,6 +740,7 @@ class FeaturedArtistSerializer(serializers.ModelSerializer):
             "id",
             "brand_name",
             "avatar",
+            "featured_artwork_image",
             "region",
             "region_display",
             "is_verified",
@@ -742,10 +748,21 @@ class FeaturedArtistSerializer(serializers.ModelSerializer):
             "artist_of_week_note",
             "approved_product_count",
             "is_online",
+            "last_seen",
         ]
 
+    def get_featured_artwork_image(self, obj):
+        path = getattr(obj, "featured_artwork_path", None)
+        if not path:
+            return None
+        try:
+            url = product_media_storage().url(path)
+        except Exception:
+            return None
+        return normalize_public_media_url(url, request=self.context.get("request"))
+
     def get_is_online(self, obj):
-        return bool(obj.user.last_seen and timezone.now() - obj.user.last_seen < timedelta(seconds=ONLINE_THRESHOLD_SECONDS))
+        return is_user_online(obj.user)
 
 
 class ArtistPublicSerializer(serializers.ModelSerializer):
@@ -754,19 +771,22 @@ class ArtistPublicSerializer(serializers.ModelSerializer):
     product_count = serializers.SerializerMethodField()
     follower_count = serializers.SerializerMethodField()
     studio_photos = serializers.SerializerMethodField()
+    featured_artwork_image = serializers.SerializerMethodField()
     is_online = serializers.SerializerMethodField()
+    last_seen = serializers.DateTimeField(source="user.last_seen", read_only=True)
 
     class Meta:
         model = ArtistProfile
         fields = [
             "id", "brand_name", "bio", "artistic_practice", "avatar",
+            "featured_artwork_image",
             "region", "region_display", "gender", "gender_display",
             "is_verified", "product_count",
-            "follower_count", "studio_photos", "is_artist_of_week", "artist_of_week_note", "is_online",
+            "follower_count", "studio_photos", "is_artist_of_week", "artist_of_week_note", "is_online", "last_seen",
         ]
 
     def get_is_online(self, obj):
-        return bool(obj.user.last_seen and timezone.now() - obj.user.last_seen < timedelta(seconds=ONLINE_THRESHOLD_SECONDS))
+        return is_user_online(obj.user)
 
     def get_product_count(self, obj):
         try:
@@ -779,6 +799,27 @@ class ArtistPublicSerializer(serializers.ModelSerializer):
             return obj.followers.count()
         except Exception:
             return 0
+
+    def get_featured_artwork_image(self, obj):
+        now = timezone.now()
+        product_image = (
+            ProductImage.objects.filter(
+                product__artist=obj,
+                product__status=Product.STATUS_APPROVED,
+                product__is_public_visible=True,
+            )
+            .filter(
+                Q(product__public_visibility_expires_at__isnull=True)
+                | Q(product__public_visibility_expires_at__gte=now)
+            )
+            .filter(Q(thumbnail__gt="") | Q(image__gt=""))
+            .order_by("-product__created_at", "-product_id", "-is_primary", "order", "id")
+            .first()
+        )
+        if product_image is None:
+            return None
+        image_data = ProductImageSerializer(product_image, context=self.context).data
+        return image_data["thumbnail"] or image_data["image"]
 
     def get_studio_photos(self, obj):
         try:

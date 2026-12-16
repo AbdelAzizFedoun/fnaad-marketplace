@@ -6,7 +6,10 @@ import { getMyConversations, getVoiceCallHistory, resolveMediaUrl, searchArtists
 import { useTheme } from "../../context/ThemeContext";
 import { useLanguage } from "../../context/LanguageContext";
 import ScreenHeader from "../../components/ScreenHeader";
+import IconWallpaper from "../../components/IconWallpaper";
 import Image from "../../components/MediaImage";
+import AuthRequiredState from "../../components/AuthRequiredState";
+import { useAuth } from "../../context/AuthContext";
 
 const formatDate = (value: string) => new Date(value).toLocaleString([], {
   day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
@@ -17,6 +20,7 @@ export default function CallsScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const { t } = useLanguage();
+  const { user } = useAuth();
   const styles = createStyles(colors);
   const [calls, setCalls] = useState<VoiceCall[]>([]);
   const [loading, setLoading] = useState(true);
@@ -26,6 +30,7 @@ export default function CallsScreen() {
   const [artistResults, setArtistResults] = useState<{ id: number; username: string; brand_name: string; avatar: string | null }[]>([]);
 
   const load = useCallback(() => {
+    if (!user) return;
     Promise.all([getVoiceCallHistory(), getMyConversations()]).then(([history, conversations]) => {
       setCalls(history.data);
       const seen = new Set<number>();
@@ -35,8 +40,8 @@ export default function CallsScreen() {
         return [{ id: item.id, name: item.artist_name || item.customer_username || "FNAAD user", avatar: item.artist_avatar || null }];
       }));
     }).catch(() => undefined).finally(() => setLoading(false));
-  }, []);
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  }, [user]);
+  useFocusEffect(useCallback(() => { if (user) load(); }, [load, user]));
   const refresh = useCallback(() => {
     setRefreshing(true);
     getVoiceCallHistory().then((response) => setCalls(response.data)).catch(() => undefined).finally(() => setRefreshing(false));
@@ -51,8 +56,11 @@ export default function CallsScreen() {
     router.push(`/conversation/${response.data.id}?autoCall=1`);
   };
 
+  if (!user) return <View style={styles.container}><IconWallpaper variant="calls" color={colors.accent} /><ScreenHeader title={t("callsTab")} /><AuthRequiredState message={t("signInToViewCalls")} /></View>;
+
   return <View style={styles.container}>
-    <ScreenHeader title="Calls" />
+    <IconWallpaper variant="calls" color={colors.accent} />
+    <ScreenHeader title={t("callsTab")} />
     {loading ? <ActivityIndicator color={colors.accent} style={{ marginTop: 40 }} /> : <FlatList
       data={calls}
       keyExtractor={(item) => String(item.id)}

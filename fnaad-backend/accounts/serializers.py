@@ -35,6 +35,10 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         role = attrs.get("role", User.ROLE_CUSTOMER)
+        if role == User.ROLE_ARTIST and not attrs.get("phone_number"):
+            raise serializers.ValidationError(
+                {"phone_number": "Phone number is required for artists."}
+            )
         if role == User.ROLE_ARTIST and not attrs.get("region"):
             raise serializers.ValidationError(
                 {"region": "Region is required for artists."}
@@ -52,7 +56,7 @@ class RegisterSerializer(serializers.ModelSerializer):
 
         user = User.objects.create_user(
             username=validated_data["username"],
-            phone_number=validated_data["phone_number"],
+            phone_number=validated_data.get("phone_number") or None,
             email=validated_data["email"],
             role=validated_data.get("role", User.ROLE_CUSTOMER),
             password=validated_data["password"],
@@ -65,7 +69,7 @@ class RegisterSerializer(serializers.ModelSerializer):
                 user=user,
                 defaults={
                     "brand_name": user.username,
-                    "mobile_money_number": user.phone_number or "0000000000",
+                    "mobile_money_number": user.phone_number,
                     "mobile_money_provider": "orange",
                     "region": region,
                     "gender": gender,
@@ -80,6 +84,56 @@ class RegisterSerializer(serializers.ModelSerializer):
                 artist_profile.free_trial_expired_notified_3days = False
                 artist_profile.save(update_fields=["free_trial_started_at", "free_trial_ends_at", "free_trial_expired_notified_3days"])
         return user
+
+
+class GoogleAuthSerializer(serializers.Serializer):
+    id_token = serializers.CharField(write_only=True, trim_whitespace=True)
+    role = serializers.ChoiceField(
+        choices=(User.ROLE_CUSTOMER, User.ROLE_ARTIST),
+        required=False,
+    )
+    phone_number = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        max_length=20,
+    )
+    region = serializers.ChoiceField(
+        choices=ArtistProfile.REGION_CHOICES,
+        required=False,
+        allow_null=True,
+    )
+    national_id_number = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=20,
+    )
+
+    def validate_phone_number(self, value):
+        value = (value or "").strip()
+        if value and User.objects.filter(phone_number=value).exists():
+            raise serializers.ValidationError("This phone number is already in use.")
+        return value or None
+
+    def validate_national_id_number(self, value):
+        value = value.strip()
+        if value and (not value.isdigit() or len(value) < 9):
+            raise serializers.ValidationError(
+                "The National ID number must have at least 9 digits."
+            )
+        return value
+
+    def validate(self, attrs):
+        if attrs.get("role") == User.ROLE_ARTIST:
+            if not attrs.get("region"):
+                raise serializers.ValidationError(
+                    {"region": "Region is required for artist accounts."}
+                )
+            if not attrs.get("national_id_number"):
+                raise serializers.ValidationError(
+                    {"national_id_number": "National ID number is required for artists."}
+                )
+        return attrs
 
 
 class MeSerializer(serializers.ModelSerializer):
@@ -161,6 +215,9 @@ class UpdateProfileSerializer(serializers.ModelSerializer):
         return value
 
     def validate_phone_number(self, value):
+        value = (value or "").strip()
+        if not value:
+            return None
         user = self.context["request"].user
         if User.objects.exclude(id=user.id).filter(phone_number=value).exists():
             raise serializers.ValidationError("This phone number is already in use.")

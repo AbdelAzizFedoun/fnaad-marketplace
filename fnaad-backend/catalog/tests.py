@@ -20,8 +20,9 @@ from accounts.models import (
     ArtistStudioStoryLike,
     ArtistStudioStoryView,
 )
+from social.models import Comment
 from .studio_media import probe_video_duration
-from .models import Conversation, Message, Product, SpotlightFeature
+from .models import Conversation, CreationEvidence, Favorite, Message, Product, ProductImage, Review, SpotlightFeature, VoiceCall
 from .serializers import ProductImageSerializer
 
 
@@ -357,8 +358,11 @@ class CatalogPermissionTests(APITestCase):
         self.assertEqual(response.data["recipient"], self.artist.id)
 
     def test_public_gallery_and_detail_only_expose_approved_products(self):
+        self.product.is_public_visible = True
+        self.product.save(update_fields=["is_public_visible"])
         response = self.client.get(reverse("product-list"))
-        product_ids = {item["id"] for item in response.data}
+        products = response.data.get("results", response.data)
+        product_ids = {item["id"] for item in products}
 
         self.assertIn(self.product.id, product_ids)
         self.assertNotIn(self.pending_product.id, product_ids)
@@ -398,6 +402,30 @@ class CatalogPermissionTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertTrue(response.data["image"].endswith(public_image.thumbnail.url))
+
+    def test_artist_profile_includes_latest_public_featured_artwork(self):
+        product = Product.objects.create(
+            artist=self.artist_profile,
+            title="Public profile artwork",
+            price_xaf=12000,
+            status=Product.STATUS_APPROVED,
+            is_public_visible=True,
+        )
+        image = ProductImage.objects.create(
+            product=product,
+            image="products/profile-artwork.png",
+            thumbnail="products/thumbnails/profile-artwork.webp",
+            is_primary=True,
+        )
+
+        response = self.client.get(
+            reverse("artist-profile", args=[self.artist_profile.id])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(
+            response.data["featured_artwork_image"].endswith(image.thumbnail.url)
+        )
 
     def test_legacy_customer_with_artist_profile_still_cannot_act_as_artist(self):
         legacy_profile = ArtistProfile.objects.create(
@@ -1098,3 +1126,496 @@ class ArtistStudioPhotoApiTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(video.video.storage.exists(stored_video_name))
+
+
+class PublicCatalogPrivacyAndPerformanceTests(APITestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.customer = User.objects.create_user(
+            email="privacy-customer@example.com",
+            username="privacy-customer",
+            phone_number="+237600000001",
+            password="test-password",
+            role=User.ROLE_CUSTOMER,
+        )
+        self.artist_user = User.objects.create_user(
+            email="privacy-artist@example.com",
+            username="privacy-artist",
+            phone_number="+237699112233",
+            password="test-password",
+            role=User.ROLE_ARTIST,
+        )
+        self.artist = ArtistProfile.objects.create(
+            user=self.artist_user,
+            brand_name="Atelier Privacy",
+            mobile_money_number="+237677889900",
+            mobile_money_provider="mtn",
+            region=ArtistProfile.REGION_CENTRE,
+        )
+        self.artist_a = self.artist
+        artist_b_user = User.objects.create_user(
+            email="privacy-artist-b@example.com",
+            username="privacy-artist-b",
+            phone_number="+237699112234",
+            password="test-password",
+            role=User.ROLE_ARTIST,
+        )
+        self.artist_b = ArtistProfile.objects.create(
+            user=artist_b_user,
+            brand_name="Atelier Privacy B",
+            mobile_money_number="+237677889901",
+            mobile_money_provider="orange",
+            region=ArtistProfile.REGION_CENTRE,
+        )
+        self.product_a = Product.objects.create(
+            artist=self.artist,
+            title="Calm Horizons",
+            price_xaf=15000,
+            category=Product.CATEGORY_PAINTING,
+            status=Product.STATUS_APPROVED,
+            is_public_visible=True,
+            moods=["calm", "warm"],
+        )
+        self.product_b = Product.objects.create(
+            artist=self.artist,
+            title="Bold Echoes",
+            price_xaf=25000,
+            category=Product.CATEGORY_ABSTRACT,
+            status=Product.STATUS_APPROVED,
+            is_public_visible=True,
+            moods=["bold"],
+        )
+        Product.objects.create(
+            artist=self.artist_b,
+            title="Verified Artist Work",
+            price_xaf=18000,
+            status=Product.STATUS_APPROVED,
+            is_public_visible=True,
+        )
+        now = timezone.now()
+        SpotlightFeature.objects.create(
+            product=self.product_a,
+            artist_approved=True,
+            admin_approved=True,
+            starts_at=now - timedelta(hours=1),
+            expires_at=now + timedelta(hours=23),
+        )
+        self.media_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.media_directory.cleanup)
+        self.media_settings = override_settings(MEDIA_ROOT=self.media_directory.name)
+        self.media_settings.enable()
+        self.addCleanup(self.media_settings.disable)
+
+    def _assert_no_private_contact_fields(self, payload):
+        self.assertNotIn("artist_phone", payload)
+        self.assertNotIn("artist_mobile_money_number", payload)
+        self.assertNotIn("artist_mobile_money_provider", payload)
+
+    def test_public_list_endpoints_never_expose_artist_phone_or_mobile_money(self):
+        for url in (
+            reverse("product-list"),
+            reverse("public-spotlight"),
+            reverse("artist-products", args=[self.artist.id]),
+        ):
+            anon_res = self.client.get(url)
+            self.assertEqual(anon_res.status_code, status.HTTP_200_OK)
+            items = anon_res.data["results"] if isinstance(anon_res.data, dict) else anon_res.data
+            self.assertGreaterEqual(len(items), 1)
+            for item in items:
+                self._assert_no_private_contact_fields(item)
+
+        self.client.force_authenticate(self.customer)
+        for url in (
+            reverse("product-list"),
+            reverse("public-spotlight"),
+            reverse("artist-products", args=[self.artist.id]),
+        ):
+            auth_res = self.client.get(url)
+            self.assertEqual(auth_res.status_code, status.HTTP_200_OK)
+            items = auth_res.data["results"] if isinstance(auth_res.data, dict) else auth_res.data
+            self.assertGreaterEqual(len(items), 1)
+            for item in items:
+                self._assert_no_private_contact_fields(item)
+
+    def test_product_detail_redacts_contact_fields_for_anonymous_and_allows_authenticated(self):
+        anon_res = self.client.get(reverse("product-detail", args=[self.product_a.id]))
+        self.assertEqual(anon_res.status_code, status.HTTP_200_OK)
+        self._assert_no_private_contact_fields(anon_res.data)
+
+        self.client.force_authenticate(self.customer)
+        auth_res = self.client.get(reverse("product-detail", args=[self.product_a.id]))
+        self.assertEqual(auth_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(auth_res.data["artist_phone"], "+237699112233")
+        self.assertEqual(auth_res.data["artist_mobile_money_number"], "+237677889900")
+        self.assertEqual(auth_res.data["artist_mobile_money_provider"], "mtn")
+
+    def test_product_list_metrics_annotations_are_accurate_and_constant_query_count(self):
+        CreationEvidence.objects.create(
+            product=self.product_a,
+            evidence_file=SimpleUploadedFile("sketch.png", b"img-1", content_type="image/png"),
+            note="Sketch",
+        )
+        CreationEvidence.objects.create(
+            product=self.product_a,
+            evidence_file=SimpleUploadedFile("studio.png", b"img-2", content_type="image/png"),
+            note="Studio",
+        )
+        Favorite.objects.create(user=self.customer, product=self.product_a)
+        Comment.objects.create(customer=self.customer, product=self.product_a, text="Beautiful work")
+        conv = Conversation.objects.create(product=self.product_a, customer=self.customer)
+        Review.objects.create(product=self.product_a, customer=self.customer, conversation=conv, rating=5)
+
+        with self.assertNumQueries(3):
+            res = self.client.get(reverse("product-list"))
+
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        by_id = {item["id"]: item for item in res.data["results"]}
+        self.assertEqual(by_id[self.product_a.id]["originality_evidence_count"], 2)
+        self.assertEqual(by_id[self.product_a.id]["like_count"], 1)
+        self.assertEqual(by_id[self.product_a.id]["comment_count"], 1)
+        self.assertEqual(by_id[self.product_a.id]["review_count"], 1)
+        self.assertEqual(by_id[self.product_a.id]["average_rating"], 5.0)
+        self.assertEqual(by_id[self.product_b.id]["originality_evidence_count"], 0)
+        self.assertEqual(by_id[self.product_b.id]["review_count"], 0)
+        self.assertIsNone(by_id[self.product_b.id]["average_rating"])
+
+    def test_product_list_mood_filter_works_in_sqlite_and_postgres(self):
+        res = self.client.get(reverse("product-list"), {"mood": "calm"})
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual([item["id"] for item in res.data["results"]], [self.product_a.id])
+
+    def test_public_featured_artists_endpoint_privacy_ordering_and_constant_queries(self):
+        suspended_user = User.objects.create_user(
+            email="suspended-artist@example.com",
+            username="suspended-artist",
+            phone_number="+237699000101",
+            password="test-password",
+            role=User.ROLE_ARTIST,
+        )
+        suspended_artist = ArtistProfile.objects.create(
+            user=suspended_user,
+            brand_name="Suspended Studio",
+            mobile_money_number="+237699000101",
+            mobile_money_provider="mtn",
+            is_suspended=True,
+        )
+        Product.objects.create(
+            artist=suspended_artist,
+            title="Hidden Suspended Piece",
+            price_xaf=15000,
+            status=Product.STATUS_APPROVED,
+            is_public_visible=True,
+        )
+
+        paused_user = User.objects.create_user(
+            email="paused-artist@example.com",
+            username="paused-artist",
+            phone_number="+237699000102",
+            password="test-password",
+            role=User.ROLE_ARTIST,
+            is_paused=True,
+        )
+        paused_artist = ArtistProfile.objects.create(
+            user=paused_user,
+            brand_name="Paused Studio",
+            mobile_money_number="+237699000102",
+            mobile_money_provider="orange",
+        )
+        Product.objects.create(
+            artist=paused_artist,
+            title="Hidden Paused Piece",
+            price_xaf=15000,
+            status=Product.STATUS_APPROVED,
+            is_public_visible=True,
+        )
+
+        empty_user = User.objects.create_user(
+            email="empty-artist@example.com",
+            username="empty-artist",
+            phone_number="+237699000103",
+            password="test-password",
+            role=User.ROLE_ARTIST,
+        )
+        ArtistProfile.objects.create(
+            user=empty_user,
+            brand_name="No Approved Works Studio",
+            mobile_money_number="+237699000103",
+            mobile_money_provider="mtn",
+        )
+
+        self.artist_b.is_verified = True
+        self.artist_b.save(update_fields=["is_verified"])
+
+        with self.assertNumQueries(1):
+            res = self.client.get(reverse("public-artist-list"))
+
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual([item["id"] for item in res.data], [self.artist_b.id, self.artist_a.id])
+        for item in res.data:
+            self.assertNotIn("mobile_money_number", item)
+            self.assertNotIn("mobile_money_provider", item)
+            self.assertNotIn("phone_number", item)
+            self.assertNotIn("national_id_number", item)
+            self.assertGreaterEqual(item["approved_product_count"], 1)
+
+
+class ActivitySummaryApiTests(APITestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.customer = User.objects.create_user(
+            email="summary-customer@example.com",
+            username="summary-customer",
+            phone_number="+237600000011",
+            password="test-password",
+            role=User.ROLE_CUSTOMER,
+        )
+        self.artist_user = User.objects.create_user(
+            email="summary-artist@example.com",
+            username="summary-artist",
+            phone_number="+237600000012",
+            password="test-password",
+            role=User.ROLE_ARTIST,
+        )
+        self.artist = ArtistProfile.objects.create(
+            user=self.artist_user,
+            brand_name="Summary Studio",
+            mobile_money_number="+237600000012",
+            mobile_money_provider="orange",
+        )
+        self.product = Product.objects.create(
+            artist=self.artist,
+            title="Summary Piece",
+            price_xaf=12000,
+            status=Product.STATUS_APPROVED,
+            is_public_visible=True,
+        )
+        self.conversation = Conversation.objects.create(
+            product=self.product,
+            customer=self.customer,
+        )
+
+    def test_activity_summary_requires_auth(self):
+        res = self.client.get(reverse("activity-summary"))
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_activity_summary_returns_unread_counts_and_only_recipient_ringing_calls(self):
+        Notification.objects.create(
+            user=self.artist_user,
+            title="Unread",
+            body="New message",
+            notification_type="message",
+            is_read=False,
+        )
+        Notification.objects.create(
+            user=self.artist_user,
+            title="Read",
+            body="Old",
+            notification_type="message",
+            is_read=True,
+        )
+        Message.objects.create(
+            conversation=self.conversation,
+            sender=self.customer,
+            text="Is this available?",
+        )
+        fresh_call = VoiceCall.objects.create(
+            conversation=self.conversation,
+            caller=self.customer,
+            recipient=self.artist_user,
+            status=VoiceCall.STATUS_RINGING,
+        )
+        stale_call = VoiceCall.objects.create(
+            conversation=self.conversation,
+            caller=self.customer,
+            recipient=self.artist_user,
+            status=VoiceCall.STATUS_RINGING,
+        )
+        VoiceCall.objects.filter(pk=stale_call.pk).update(
+            created_at=timezone.now() - timedelta(seconds=60)
+        )
+
+        # Caller should NOT see outgoing calls as incoming_calls
+        self.client.force_authenticate(self.customer)
+        caller_res = self.client.get(reverse("activity-summary"))
+        self.assertEqual(caller_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(caller_res.data["unread_messages"], 0)
+        self.assertEqual(caller_res.data["incoming_calls"], [])
+
+        # Recipient sees unread notification, unread conversation, and only the fresh ringing call
+        self.client.force_authenticate(self.artist_user)
+        recipient_res = self.client.get(reverse("activity-summary"))
+        self.assertEqual(recipient_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(recipient_res.data["unread_notifications"], 1)
+        self.assertEqual(recipient_res.data["unread_messages"], 1)
+        self.assertEqual([c["id"] for c in recipient_res.data["incoming_calls"]], [fresh_call.id])
+        stale_call.refresh_from_db()
+        self.assertEqual(stale_call.status, VoiceCall.STATUS_EXPIRED)
+
+
+class FeaturedArtistsBackdropAndPresenceTests(APITestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.media_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.media_directory.cleanup)
+        self.media_settings = override_settings(MEDIA_ROOT=self.media_directory.name)
+        self.media_settings.enable()
+        self.addCleanup(self.media_settings.disable)
+
+        self.artist_one_user = User.objects.create_user(
+            email="backdrop-artist-1@example.com",
+            username="backdrop-artist-1",
+            phone_number="+237699001101",
+            password="test-password",
+            role=User.ROLE_ARTIST,
+        )
+        self.artist_one = ArtistProfile.objects.create(
+            user=self.artist_one_user,
+            brand_name="Atelier One",
+            mobile_money_number="+237699001101",
+            mobile_money_provider="mtn",
+            region=ArtistProfile.REGION_CENTRE,
+            is_verified=True,
+        )
+        self.artist_two_user = User.objects.create_user(
+            email="backdrop-artist-2@example.com",
+            username="backdrop-artist-2",
+            phone_number="+237699001102",
+            password="test-password",
+            role=User.ROLE_ARTIST,
+        )
+        self.artist_two = ArtistProfile.objects.create(
+            user=self.artist_two_user,
+            brand_name="Atelier Two",
+            mobile_money_number="+237699001102",
+            mobile_money_provider="orange",
+            region=ArtistProfile.REGION_LITTORAL,
+        )
+
+    def _make_png(self, name="art.png"):
+        buffer = BytesIO()
+        Image.new("RGB", (20, 20), (180, 120, 60)).save(buffer, format="PNG")
+        return SimpleUploadedFile(name, buffer.getvalue(), content_type="image/png")
+
+    def test_featured_artists_include_latest_artwork_backdrop_and_last_seen_in_single_query(self):
+        older_product = Product.objects.create(
+            artist=self.artist_one,
+            title="Older Work",
+            price_xaf=15000,
+            status=Product.STATUS_APPROVED,
+            is_public_visible=True,
+        )
+        ProductImage.objects.create(
+            product=older_product,
+            image=self._make_png("older.png"),
+            is_primary=True,
+        )
+        latest_product = Product.objects.create(
+            artist=self.artist_one,
+            title="Latest Work",
+            price_xaf=25000,
+            status=Product.STATUS_APPROVED,
+            is_public_visible=True,
+        )
+        ProductImage.objects.create(
+            product=latest_product,
+            image=self._make_png("latest-secondary.png"),
+            is_primary=False,
+            order=1,
+        )
+        latest_primary = ProductImage.objects.create(
+            product=latest_product,
+            image=self._make_png("latest-primary.png"),
+            thumbnail=self._make_png("latest-thumb.webp"),
+            is_primary=True,
+            order=0,
+        )
+        pending_product = Product.objects.create(
+            artist=self.artist_one,
+            title="Pending Work",
+            price_xaf=30000,
+            status=Product.STATUS_PENDING,
+            is_public_visible=False,
+        )
+        ProductImage.objects.create(
+            product=pending_product,
+            image=self._make_png("pending.png"),
+            is_primary=True,
+        )
+
+        artist_two_product = Product.objects.create(
+            artist=self.artist_two,
+            title="Two Work",
+            price_xaf=18000,
+            status=Product.STATUS_APPROVED,
+            is_public_visible=True,
+        )
+        two_image = ProductImage.objects.create(
+            product=artist_two_product,
+            image=self._make_png("two.png"),
+            is_primary=True,
+        )
+
+        now = timezone.now()
+        User.objects.filter(pk=self.artist_one_user.pk).update(last_seen=now - timedelta(seconds=20))
+        User.objects.filter(pk=self.artist_two_user.pk).update(last_seen=now - timedelta(minutes=10))
+
+        with self.assertNumQueries(1):
+            res = self.client.get(reverse("public-artist-list"))
+
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual([item["id"] for item in res.data], [self.artist_one.id, self.artist_two.id])
+
+        first, second = res.data
+        self.assertTrue(
+            first["featured_artwork_image"].endswith(latest_primary.thumbnail.url),
+            f"{first['featured_artwork_image']!r} did not match {latest_primary.thumbnail.url!r}",
+        )
+        self.assertTrue(first["is_online"])
+        self.assertIsNotNone(first["last_seen"])
+
+        self.assertTrue(second["featured_artwork_image"].endswith(two_image.image.url))
+        self.assertFalse(second["is_online"])
+        self.assertIsNotNone(second["last_seen"])
+
+    def test_jwt_requests_and_login_update_last_seen_and_reflect_online_status(self):
+        Product.objects.create(
+            artist=self.artist_one,
+            title="Live Piece",
+            price_xaf=20000,
+            status=Product.STATUS_APPROVED,
+            is_public_visible=True,
+        )
+        self.assertIsNone(self.artist_one_user.last_seen)
+
+        token_res = self.client.post(
+            reverse("token_obtain_pair"),
+            {"email": "backdrop-artist-1@example.com", "password": "test-password"},
+            format="json",
+        )
+        self.assertEqual(token_res.status_code, status.HTTP_200_OK)
+        self.artist_one_user.refresh_from_db()
+        first_seen = self.artist_one_user.last_seen
+        self.assertIsNotNone(first_seen)
+
+        # Simulate stale last_seen (> 30s ago) and send a JWT-authenticated request
+        stale_time = timezone.now() - timedelta(seconds=75)
+        User.objects.filter(pk=self.artist_one_user.pk).update(last_seen=stale_time)
+
+        access_token = token_res.data["access"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {access_token}")
+        summary_res = self.client.get(reverse("activity-summary"))
+        self.assertEqual(summary_res.status_code, status.HTTP_200_OK)
+
+        self.artist_one_user.refresh_from_db()
+        self.assertGreater(self.artist_one_user.last_seen, stale_time)
+
+        self.client.credentials()
+        public_list_res = self.client.get(reverse("public-artist-list"))
+        self.assertEqual(public_list_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(public_list_res.data[0]["is_online"])
+        self.assertIsNotNone(public_list_res.data[0]["last_seen"])
+
+        profile_res = self.client.get(reverse("artist-profile", args=[self.artist_one.id]))
+        self.assertEqual(profile_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(profile_res.data["is_online"])
+        self.assertIsNotNone(profile_res.data["last_seen"])

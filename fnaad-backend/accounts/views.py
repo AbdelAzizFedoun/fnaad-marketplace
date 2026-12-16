@@ -7,15 +7,25 @@ from .models import User, ArtistProfile, PasswordResetCode
 from .serializers import RegisterSerializer, MeSerializer, PushTokenSerializer, ChangePasswordSerializer, UpdateProfileSerializer, RequestPasswordResetSerializer, ConfirmPasswordResetSerializer, NotificationSerializer, PublicUserProfileSerializer
 import logging
 import uuid
+from datetime import timedelta
 
 from django.core.mail import send_mail
 from django.shortcuts import get_object_or_404
 from django.contrib.auth import authenticate
+from django.conf import settings
 from django.db import transaction, IntegrityError
 from django.db.models.deletion import ProtectedError
+from django.utils import timezone
+from django.utils.text import slugify
+from google.auth.exceptions import GoogleAuthError, TransportError
+from google.auth.transport.requests import Request as GoogleAuthRequest
+from google.oauth2.id_token import verify_oauth2_token
 from rest_framework.views import APIView
+from rest_framework_simplejwt.tokens import RefreshToken
 
 logger = logging.getLogger(__name__)
+
+from .serializers import GoogleAuthSerializer
 
 
 
@@ -24,6 +34,146 @@ class RegisterView(generics.CreateAPIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "register"
+
+
+class GoogleAuthView(generics.GenericAPIView):
+    serializer_class = GoogleAuthSerializer
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "google_auth"
+
+    def post(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        client_ids = settings.GOOGLE_OAUTH_CLIENT_IDS
+        if not client_ids:
+            return Response(
+                {"detail": "Google sign-in is not configured on the server."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        try:
+            claims = verify_oauth2_token(
+                serializer.validated_data["id_token"],
+                GoogleAuthRequest(),
+                audience=list(client_ids),
+            )
+        except TransportError:
+            logger.exception("Google token verification service is unavailable.")
+            return Response(
+                {"detail": "Google sign-in is temporarily unavailable. Please try again."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except (GoogleAuthError, ValueError):
+            return Response(
+                {"detail": "The Google sign-in credential is invalid or expired."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        if claims.get("email_verified") not in (True, "true"):
+            return Response(
+                {"detail": "Google must verify your email address before you can sign in."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+        email = str(claims.get("email", "")).strip().lower()
+        if not email:
+            return Response(
+                {"detail": "Google did not provide a verified email address."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        user = User.objects.filter(email__iexact=email).first()
+        if user is not None:
+            if not user.is_active:
+                return Response(
+                    {"detail": "This account is unavailable. Contact support for help."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            if user.is_paused:
+                return Response(
+                    {"detail": "This account is paused. Reactivate it before signing in."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            return self._token_response(user, created=False)
+
+        profile = serializer.validated_data
+        role = profile.get("role")
+        if role is None:
+            return Response({"requires_profile": True}, status=status.HTTP_200_OK)
+        if role == User.ROLE_ARTIST and not profile.get("phone_number"):
+            return Response(
+                {"phone_number": ["Artists must provide a phone number for Mobile Money setup."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        name = str(claims.get("name", "")).strip()
+        username = self._unique_username(email, name)
+        try:
+            with transaction.atomic():
+                user = User.objects.create_user(
+                    username=username,
+                    email=email,
+                    phone_number=profile.get("phone_number"),
+                    password=None,
+                    role=role,
+                    first_name=str(claims.get("given_name", ""))[:150],
+                    last_name=str(claims.get("family_name", ""))[:150],
+                )
+                if role == User.ROLE_ARTIST:
+                    user.is_artist = True
+                    user.save(update_fields=["is_artist"])
+                    artist = ArtistProfile.objects.create(
+                        user=user,
+                        brand_name=name[:120] or username,
+                        mobile_money_number=profile.get("phone_number") or "0000000000",
+                        mobile_money_provider="orange",
+                        region=profile["region"],
+                        national_id_number=profile["national_id_number"],
+                    )
+                    now = timezone.now()
+                    artist.free_trial_started_at = now
+                    artist.free_trial_ends_at = now + timedelta(days=30)
+                    artist.save(
+                        update_fields=["free_trial_started_at", "free_trial_ends_at"]
+                    )
+        except IntegrityError:
+            user = User.objects.filter(email__iexact=email).first()
+            if user is None:
+                return Response(
+                    {"detail": "Could not create the account. Please try again."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if not user.is_active or user.is_paused:
+                return Response(
+                    {"detail": "This account is unavailable. Contact support for help."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            return self._token_response(user, created=False)
+
+        return self._token_response(user, created=True)
+
+    @staticmethod
+    def _unique_username(email, name):
+        base = slugify(name or email.split("@", 1)[0])[:130] or "google-user"
+        username = base
+        while User.objects.filter(username__iexact=username).exists():
+            username = f"{base[:130]}-{uuid.uuid4().hex[:8]}"
+        return username
+
+    @staticmethod
+    def _token_response(user, *, created):
+        from .presence import touch_user_last_seen
+
+        touch_user_last_seen(user, force=True)
+        refresh = RefreshToken.for_user(user)
+        return Response(
+            {
+                "access": str(refresh.access_token),
+                "refresh": str(refresh),
+                "created": created,
+            },
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
 
 
 class MeView(generics.RetrieveAPIView):

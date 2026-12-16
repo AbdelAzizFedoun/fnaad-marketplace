@@ -1,9 +1,10 @@
 from django.urls import path
-from .views import RegisterView, MeView, RegisterPushTokenView, ChangePasswordView, UpdateProfileView, DeleteAccountView, PauseAccountView, ReactivateAccountView
+from .views import RegisterView, GoogleAuthView, MeView, RegisterPushTokenView, ChangePasswordView, UpdateProfileView, DeleteAccountView, PauseAccountView, ReactivateAccountView
 from .views import RegisterView, MeView, RegisterPushTokenView, RegisterWebPushView, ChangePasswordView, UpdateProfileView, RequestPasswordResetView, ConfirmPasswordResetView, NotificationListView, MarkNotificationReadView, MarkNotificationsReadView, DeleteNotificationView, ClearNotificationsView, FollowerProfileView
 
 urlpatterns = [
     path("register/", RegisterView.as_view(), name="register"),
+    path("google/", GoogleAuthView.as_view(), name="google-auth"),
     path("me/", MeView.as_view(), name="me"),
     path("followers/<int:pk>/profile/", FollowerProfileView.as_view(), name="follower-profile"),
     path("push-token/", RegisterPushTokenView.as_view(), name="register-push-token"),

@@ -152,9 +152,9 @@ from django.core.exceptions import ImproperlyConfigured
 DB_ENGINE = os.getenv("DB_ENGINE", "").strip()
 LOCAL_SQLITE = os.getenv("LOCAL_SQLITE", "").strip().lower() in {"1", "true", "yes"}
 
-if FNAAD_ENV not in {"", "local", "production", "sqlite"}:
+if FNAAD_ENV not in {"", "local", "production", "sqlite", "billing_export_test"}:
     raise ImproperlyConfigured(
-        "FNAAD_ENV must be one of: local, production, or sqlite."
+        "FNAAD_ENV must be one of: local, production, sqlite, or billing_export_test."
     )
 
 
@@ -170,7 +170,92 @@ def _database_from_url():
     )
 
 
-if FNAAD_ENV == "local":
+if FNAAD_ENV == "billing_export_test":
+    if DATABASE_URL:
+        raise ImproperlyConfigured(
+            "DATABASE_URL must not be set when FNAAD_ENV=billing_export_test."
+        )
+    if LOCAL_SQLITE:
+        raise ImproperlyConfigured(
+            "FNAAD_ENV=billing_export_test forbids SQLite; set LOCAL_SQLITE=false."
+        )
+    if not configured_secret_key or configured_secret_key in known_development_keys:
+        raise ImproperlyConfigured(
+            "SECRET_KEY must be explicitly configured for billing_export_test."
+        )
+
+    expected_export_values = {
+        "DB_ENGINE": "django.db.backends.postgresql",
+        "DB_NAME": "fnaad_billing_export_test",
+        "DB_USER": "fnaad_billing_export_owner",
+        "DB_HOST": "127.0.0.1",
+        "DB_PORT": "55432",
+        "DB_SSLMODE": "verify-full",
+        "DB_SSLROOTCERT": "E:/FNAAD-local/server.crt",
+    }
+    actual_export_values = {
+        "DB_ENGINE": DB_ENGINE,
+        "DB_NAME": os.getenv("DB_NAME", "").strip(),
+        "DB_USER": os.getenv("DB_USER", "").strip(),
+        "DB_HOST": os.getenv("DB_HOST", "").strip(),
+        "DB_PORT": os.getenv("DB_PORT", "").strip(),
+        "DB_SSLMODE": os.getenv("DB_SSLMODE", "").strip().lower(),
+        "DB_SSLROOTCERT": os.getenv("DB_SSLROOTCERT", "").strip(),
+    }
+    invalid_export_vars = [
+        name
+        for name, expected in expected_export_values.items()
+        if actual_export_values[name] != expected
+    ]
+    if invalid_export_vars:
+        raise ImproperlyConfigured(
+            "FNAAD_ENV=billing_export_test requires approved values for: "
+            + ", ".join(invalid_export_vars)
+        )
+
+    export_password = os.getenv("DB_PASSWORD", "")
+    if not export_password:
+        raise ImproperlyConfigured(
+            "FNAAD_ENV=billing_export_test requires DB_PASSWORD."
+        )
+    certificate_path = Path(actual_export_values["DB_SSLROOTCERT"])
+    if not certificate_path.is_file():
+        raise ImproperlyConfigured(
+            "DB_SSLROOTCERT must point to an existing certificate file."
+        )
+    try:
+        with certificate_path.open("rb") as certificate_file:
+            certificate_file.read(1)
+    except OSError as exc:
+        raise ImproperlyConfigured(
+            "DB_SSLROOTCERT must be readable by the application process."
+        ) from exc
+
+    raw_conn_max_age = os.getenv("DB_CONN_MAX_AGE", "0").strip()
+    try:
+        export_conn_max_age = int(raw_conn_max_age)
+    except (TypeError, ValueError) as exc:
+        raise ImproperlyConfigured("DB_CONN_MAX_AGE must be an integer.") from exc
+    if export_conn_max_age < 0 or export_conn_max_age > 60:
+        raise ImproperlyConfigured("DB_CONN_MAX_AGE must be between 0 and 60.")
+
+    DATABASES = {
+        "default": {
+            "ENGINE": expected_export_values["DB_ENGINE"],
+            "NAME": expected_export_values["DB_NAME"],
+            "USER": expected_export_values["DB_USER"],
+            "PASSWORD": export_password,
+            "HOST": expected_export_values["DB_HOST"],
+            "PORT": expected_export_values["DB_PORT"],
+            # Keep disposable test connections short-lived by default.
+            "CONN_MAX_AGE": export_conn_max_age,
+            "OPTIONS": {
+                "sslmode": expected_export_values["DB_SSLMODE"],
+                "sslrootcert": expected_export_values["DB_SSLROOTCERT"],
+            },
+        }
+    }
+elif FNAAD_ENV == "local":
     if DATABASE_URL:
         raise ImproperlyConfigured("DATABASE_URL must not be set when FNAAD_ENV=local.")
     expected_local_values = {
@@ -268,7 +353,8 @@ else:
         DATABASES = {"default": db_config}
     else:
         raise ImproperlyConfigured(
-            "Set FNAAD_ENV=local, FNAAD_ENV=sqlite, or provide DATABASE_URL."
+            "Set FNAAD_ENV=local, FNAAD_ENV=sqlite, "
+            "FNAAD_ENV=billing_export_test, or provide DATABASE_URL."
         )
 
 
@@ -320,7 +406,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
+        'accounts.presence.PresenceJWTAuthentication',
     ],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticatedOrReadOnly',
@@ -332,10 +418,17 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'login': os.getenv('LOGIN_THROTTLE_RATE', '10/min'),
         'register': os.getenv('REGISTER_THROTTLE_RATE', '5/hour'),
+        'google_auth': os.getenv('GOOGLE_AUTH_THROTTLE_RATE', '10/min'),
         'password_reset': os.getenv('PASSWORD_RESET_THROTTLE_RATE', '5/hour'),
         'password_reset_confirm': os.getenv('PASSWORD_RESET_CONFIRM_THROTTLE_RATE', '20/hour'),
     },
 }
+
+GOOGLE_OAUTH_CLIENT_IDS = tuple(
+    client_id.strip()
+    for client_id in os.getenv("GOOGLE_OAUTH_CLIENT_IDS", "").split(",")
+    if client_id.strip()
+)
 
 # Hard ceiling on request bodies.
 # Videos can be up to 100 MB, so the request body limit must accommodate that

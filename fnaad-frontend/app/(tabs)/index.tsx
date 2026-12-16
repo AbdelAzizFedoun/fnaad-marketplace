@@ -4,6 +4,7 @@ import {
   FlatList,
   Image as NativeImage,
   type LayoutChangeEvent,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -21,6 +22,7 @@ import Image from "../../components/MediaImage";
 import LanguageSwitcher from "../../components/LanguageSwitcher";
 import OfflineBanner from "../../components/OfflineBanner";
 import ShareSheet from "../../components/ShareSheet";
+import IconWallpaper from "../../components/IconWallpaper";
 import { ArtworkCard } from "../../components/ArtworkCard";
 import { HomeFilterModal } from "../../components/HomeFilterModal";
 import { StoryViewerModal } from "../../components/StoryViewerModal";
@@ -61,6 +63,7 @@ import {
   saveCatalogCache,
   saveFavoriteIdsCache,
 } from "../../services/offlineCache";
+import { formatArtistPresence } from "../../services/presence";
 
 type PaginatedResponse<T> = T[] | { count?: number; next?: string | null; results?: T[] };
 
@@ -92,43 +95,6 @@ function buildProductsUrl(
   return query ? `/catalog/products/?${query}` : "/catalog/products/";
 }
 
-function CreativeWallpaper({ colors }: { colors: { accent: string; text: string } }) {
-  const tools = [
-    ["brush-outline", "6%", "7%", -18],
-    ["color-palette-outline", "31%", "12%", 14],
-    ["pencil-outline", "62%", "7%", 22],
-    ["contrast-outline", "88%", "16%", -12],
-    ["easel-outline", "14%", "28%", 15],
-    ["color-fill-outline", "46%", "25%", -20],
-    ["sparkles-outline", "78%", "31%", -10],
-    ["shapes-outline", "95%", "38%", 18],
-    ["camera-outline", "4%", "48%", -8],
-    ["image-outline", "29%", "44%", 12],
-    ["create-outline", "66%", "49%", -16],
-    ["cube-outline", "84%", "56%", 10],
-    ["brush-outline", "19%", "68%", 16],
-    ["color-palette-outline", "51%", "64%", -14],
-    ["pencil-outline", "92%", "73%", 20],
-    ["sparkles-outline", "5%", "88%", -8],
-    ["shapes-outline", "37%", "84%", 12],
-    ["camera-outline", "73%", "91%", -18],
-  ] as const;
-
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      {tools.map(([name, left, top, rotation]) => (
-        <Ionicons
-          key={`${name}-${left}-${top}`}
-          name={name as any}
-          size={28}
-          color={colors.accent}
-          style={{ position: "absolute", left, top, opacity: 0.055, transform: [{ rotate: `${rotation}deg` }] }}
-        />
-      ))}
-    </View>
-  );
-}
-
 function SkeletonCard({ cardWidth, colors }: { cardWidth: DimensionValue; colors: ReturnType<typeof useTheme>["colors"] }) {
   return (
     <View style={{ width: cardWidth, backgroundColor: colors.surface, borderRadius: RADIUS.lg, overflow: "hidden", marginBottom: 14, borderWidth: 1, borderColor: colors.border }}>
@@ -150,7 +116,7 @@ export default function GalleryScreen() {
   const { language, t } = useLanguage();
   const { colors, fonts, mode } = useTheme();
   const layout = useResponsiveLayout();
-  const styles = useMemo(() => createStyles(colors, layout, fonts), [colors, layout, fonts]);
+  const styles = useMemo(() => createStyles(colors, layout, fonts, mode), [colors, layout, fonts, mode]);
   const productColumns = layout.productColumns;
   const cardWidth: DimensionValue =
     productColumns === 1 ? "100%" : (`${(100 - (productColumns - 1) * 2) / productColumns}%` as DimensionValue);
@@ -158,6 +124,7 @@ export default function GalleryScreen() {
   const productsListRef = useRef<FlatList<Product>>(null);
   const sectionOffsets = useRef<Record<string, number>>({});
   const requestSeqRef = useRef(0);
+  const featuredArtistsFetchingRef = useRef(false);
   const recordedStoryViews = useRef(new Set<number>());
 
   const [activeHomeControl, setActiveHomeControl] = useState<string | null>(null);
@@ -229,6 +196,17 @@ export default function GalleryScreen() {
   const activeStoryGroup = activeStoryGroupIndex >= 0 ? storyArtists[activeStoryGroupIndex] : undefined;
   const activeStory = activeStoryGroup?.media[activeStoryIndex];
 
+  const fallbackArtworkByArtist = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const product of products) {
+      if (!product.artist_id || map.has(product.artist_id)) continue;
+      const primary = product.images?.find((image) => image.is_primary) || product.images?.[0];
+      const path = primary?.thumbnail || primary?.image;
+      if (path) map.set(product.artist_id, path);
+    }
+    return map;
+  }, [products]);
+
   const featuredArtists = useMemo<FeaturedArtist[]>(() => {
     if (remoteFeaturedArtists.length > 0) {
       return remoteFeaturedArtists;
@@ -242,17 +220,21 @@ export default function GalleryScreen() {
       new Map(
         newestFirst
           .filter((product) => product.artist_id && product.artist_name)
-          .map((product) => [
-            product.artist_id,
-            {
-              id: product.artist_id,
-              brand_name: product.artist_name,
-              avatar: product.artist_avatar,
-              region: product.artist_region,
-              region_display: product.artist_region_display,
-              is_verified: product.artist_is_verified,
-            } satisfies FeaturedArtist,
-          ])
+          .map((product) => {
+            const primary = product.images?.find((image) => image.is_primary) || product.images?.[0];
+            return [
+              product.artist_id,
+              {
+                id: product.artist_id,
+                brand_name: product.artist_name,
+                avatar: product.artist_avatar,
+                featured_artwork_image: primary?.thumbnail || primary?.image || null,
+                region: product.artist_region,
+                region_display: product.artist_region_display,
+                is_verified: product.artist_is_verified,
+              } satisfies FeaturedArtist,
+            ];
+          })
       ).values()
     ).slice(0, 8);
   }, [remoteFeaturedArtists, products]);
@@ -333,6 +315,8 @@ export default function GalleryScreen() {
   }, []);
 
   const loadFeaturedArtists = useCallback(async () => {
+    if (featuredArtistsFetchingRef.current) return;
+    featuredArtistsFetchingRef.current = true;
     try {
       const res = await getFeaturedArtists({ limit: 12 });
       const items = unwrapList<FeaturedArtist>(res.data);
@@ -341,12 +325,21 @@ export default function GalleryScreen() {
       }
     } catch {
       // Offline / transient network failures fall back to products already in memory/cache.
+    } finally {
+      featuredArtistsFetchingRef.current = false;
     }
   }, []);
 
-  useEffect(() => {
-    void loadFeaturedArtists();
-  }, [loadFeaturedArtists]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadFeaturedArtists();
+      const timer = setInterval(() => {
+        if (typeof document !== "undefined" && document.hidden) return;
+        void loadFeaturedArtists();
+      }, 30_000);
+      return () => clearInterval(timer);
+    }, [loadFeaturedArtists])
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -725,7 +718,7 @@ export default function GalleryScreen() {
 
   return (
     <View style={styles.container}>
-      <CreativeWallpaper colors={colors} />
+      <IconWallpaper variant="home" color={colors.accent} />
       <OfflineBanner onRetry={onRefresh} />
 
       <View style={styles.page}>
@@ -1101,36 +1094,115 @@ export default function GalleryScreen() {
                   <View onLayout={recordSectionOffset("artists")} style={styles.homeSection}>
                     <Text style={styles.sectionTitle}>{t("homeArtistsTitle")}</Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.featuredArtistRail}>
-                      {featuredArtists.map((artist) => (
-                        <Pressable
-                          key={artist.id}
-                          onHoverIn={() => setActiveHomeControl(`artist-${artist.id}`)}
-                          onHoverOut={() => setActiveHomeControl(null)}
-                          style={({ pressed }) => [
-                            styles.featuredArtistCard,
-                            (pressed || activeHomeControl === `artist-${artist.id}`) && styles.interactiveOutline,
-                          ]}
-                          onPress={() => router.push(`/artist/${artist.id}`)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`${t("meetArtist")}: ${artist.brand_name}`}
-                        >
-                          {artist.avatar ? (
-                            <Image source={{ uri: resolveMediaUrl(artist.avatar)! }} style={styles.featuredArtistAvatar} />
-                          ) : (
-                            <View style={[styles.featuredArtistAvatar, styles.featuredArtistAvatarFallback]}>
-                              <Text style={styles.featuredArtistInitial}>{artist.brand_name.slice(0, 1).toUpperCase()}</Text>
+                      {featuredArtists.map((artist) => {
+                        const backdropPath =
+                          artist.featured_artwork_image ||
+                          fallbackArtworkByArtist.get(artist.id) ||
+                          artist.avatar;
+                        const backdropUrl = resolveMediaUrl(backdropPath || undefined);
+                        const presence = formatArtistPresence({
+                          isOnline: artist.is_online,
+                          lastSeen: artist.last_seen,
+                          language,
+                          nowMs: minuteTick,
+                          t,
+                        });
+                        return (
+                          <Pressable
+                            key={artist.id}
+                            onHoverIn={() => setActiveHomeControl(`artist-${artist.id}`)}
+                            onHoverOut={() => setActiveHomeControl(null)}
+                            style={({ pressed }) => [
+                              styles.featuredArtistCard,
+                              artist.is_artist_of_week && styles.featuredArtistCardHighlight,
+                              (pressed || activeHomeControl === `artist-${artist.id}`) && styles.interactiveOutline,
+                            ]}
+                            onPress={() => router.push(`/artist/${artist.id}`)}
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                              presence
+                                ? `${t("meetArtist")}: ${artist.brand_name}, ${presence.detailLabel}`
+                                : `${t("meetArtist")}: ${artist.brand_name}`
+                            }
+                          >
+                            {backdropUrl ? (
+                              <View pointerEvents="none" style={styles.featuredArtistBackdrop}>
+                                <Image
+                                  source={{ uri: backdropUrl }}
+                                  style={styles.featuredArtistBackdropImage}
+                                  resizeMode="cover"
+                                  blurRadius={Platform.OS === "web" ? 4 : 6}
+                                />
+                                <View style={styles.featuredArtistBackdropScrim} />
+                              </View>
+                            ) : (
+                              <View pointerEvents="none" style={styles.featuredArtistBackdropFallback}>
+                                <Text style={styles.featuredArtistBackdropMonogram}>
+                                  {artist.brand_name.slice(0, 1).toUpperCase()}
+                                </Text>
+                              </View>
+                            )}
+
+                            <View style={styles.featuredArtistForeground}>
+                              <View style={styles.featuredArtistAvatarWrap}>
+                                {artist.avatar ? (
+                                  <Image
+                                    source={{ uri: resolveMediaUrl(artist.avatar)! }}
+                                    style={[
+                                      styles.featuredArtistAvatar,
+                                      artist.is_online && styles.featuredArtistAvatarLive,
+                                    ]}
+                                  />
+                                ) : (
+                                  <View
+                                    style={[
+                                      styles.featuredArtistAvatar,
+                                      styles.featuredArtistAvatarFallback,
+                                      artist.is_online && styles.featuredArtistAvatarLive,
+                                    ]}
+                                  >
+                                    <Text style={styles.featuredArtistInitial}>
+                                      {artist.brand_name.slice(0, 1).toUpperCase()}
+                                    </Text>
+                                  </View>
+                                )}
+                                {artist.is_online && <View style={styles.featuredArtistCornerDot} />}
+                              </View>
+
+                              <View style={styles.featuredArtistNameRow}>
+                                <Text style={styles.featuredArtistName} numberOfLines={1}>
+                                  {artist.brand_name}
+                                </Text>
+                                {artist.is_verified && <Ionicons name="checkmark-circle" size={13} color="#5FA779" />}
+                              </View>
+
+                              {presence ? (
+                                presence.isOnline ? (
+                                  <View style={styles.artistLiveBadge}>
+                                    <View style={styles.artistLiveDot} />
+                                    <Text style={styles.artistLiveText} numberOfLines={1}>
+                                      {presence.shortLabel}
+                                    </Text>
+                                  </View>
+                                ) : (
+                                  <View style={styles.artistLastSeenBadge}>
+                                    <Ionicons name="time-outline" size={10} color={colors.textMuted} />
+                                    <Text style={styles.artistLastSeenText} numberOfLines={1}>
+                                      {presence.shortLabel}
+                                    </Text>
+                                  </View>
+                                )
+                              ) : null}
+
+                              {artist.region_display ? (
+                                <Text style={styles.featuredArtistLocation} numberOfLines={1}>
+                                  {artist.region_display}
+                                </Text>
+                              ) : null}
                             </View>
-                          )}
-                          <View style={styles.featuredArtistNameRow}>
-                            <Text style={styles.featuredArtistName} numberOfLines={1}>{artist.brand_name}</Text>
-                            {artist.is_verified && <Ionicons name="checkmark-circle" size={13} color="#5FA779" />}
-                          </View>
-                          {artist.is_online && <View style={styles.artistLiveBadge}><View style={styles.artistLiveDot} /><Text style={styles.artistLiveText}>LIVE</Text></View>}
-                          {artist.region_display ? (
-                            <Text style={styles.featuredArtistLocation} numberOfLines={1}>{artist.region_display}</Text>
-                          ) : null}
-                        </Pressable>
-                      ))}
+                          </Pressable>
+                        );
+                      })}
                     </ScrollView>
                   </View>
                 )}
@@ -1285,6 +1357,9 @@ export default function GalleryScreen() {
                     <Pressable onPress={() => router.push("/support")} style={styles.footerLink} accessibilityRole="button">
                       <Text style={styles.footerLinkText}>{t("footerHelp")}</Text>
                     </Pressable>
+                    <Pressable onPress={() => router.push("/how-it-works")} style={styles.footerLink} accessibilityRole="button">
+                      <Text style={styles.footerLinkText}>{t("howFnaadWorks")}</Text>
+                    </Pressable>
                     <Pressable onPress={() => router.push("/terms")} style={styles.footerLink} accessibilityRole="button">
                       <Text style={styles.footerLinkText}>{t("footerTerms")}</Text>
                     </Pressable>
@@ -1382,7 +1457,8 @@ export default function GalleryScreen() {
 function createStyles(
   colors: ReturnType<typeof useTheme>["colors"],
   layout: ReturnType<typeof useResponsiveLayout>,
-  fonts: ReturnType<typeof useTheme>["fonts"]
+  fonts: ReturnType<typeof useTheme>["fonts"],
+  mode: "light" | "dark"
 ) {
   const listGap = layout.isTablet ? 14 : 0;
 
@@ -1557,16 +1633,117 @@ function createStyles(
     homeCategoryText: { color: colors.text, fontSize: 12, fontWeight: "700" },
     homeCategoryTextSelected: { color: colors.accentText },
     featuredArtistRail: { gap: 12, paddingVertical: 2, paddingRight: 8 },
-    featuredArtistCard: { width: 148, minHeight: 144, alignItems: "center", justifyContent: "center", padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-    featuredArtistAvatar: { width: 64, height: 64, borderRadius: 32, marginBottom: 9 },
-    featuredArtistAvatarFallback: { alignItems: "center", justifyContent: "center", backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
-    featuredArtistInitial: { color: colors.accent, fontFamily: fonts.display, fontSize: 24, fontWeight: "700" },
+    featuredArtistCard: {
+      width: 156,
+      minHeight: 164,
+      alignItems: "center",
+      justifyContent: "center",
+      padding: 13,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      overflow: "hidden",
+      position: "relative",
+    },
+    featuredArtistCardHighlight: {
+      borderColor: colors.accent,
+    },
+    featuredArtistBackdrop: {
+      ...StyleSheet.absoluteFill,
+    },
+    featuredArtistBackdropImage: {
+      ...StyleSheet.absoluteFill,
+      width: "100%",
+      height: "100%",
+      opacity: mode === "dark" ? 0.36 : 0.34,
+      transform: [{ scale: 1.08 }],
+    },
+    featuredArtistBackdropScrim: {
+      ...StyleSheet.absoluteFill,
+      backgroundColor: mode === "dark" ? "rgba(18, 15, 24, 0.42)" : "rgba(255, 255, 255, 0.44)",
+    },
+    featuredArtistBackdropFallback: {
+      ...StyleSheet.absoluteFill,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: "rgba(201, 162, 75, 0.08)",
+    },
+    featuredArtistBackdropMonogram: {
+      color: colors.accent,
+      fontFamily: fonts.display,
+      fontSize: 96,
+      fontWeight: "800",
+      opacity: 0.1,
+    },
+    featuredArtistForeground: {
+      width: "100%",
+      alignItems: "center",
+      zIndex: 1,
+    },
+    featuredArtistAvatarWrap: {
+      position: "relative",
+      marginBottom: 8,
+    },
+    featuredArtistAvatar: {
+      width: 60,
+      height: 60,
+      borderRadius: 30,
+      borderWidth: 2,
+      borderColor: colors.surface,
+    },
+    featuredArtistAvatarLive: {
+      borderColor: "#39D98A",
+    },
+    featuredArtistCornerDot: {
+      position: "absolute",
+      right: 1,
+      bottom: 1,
+      width: 13,
+      height: 13,
+      borderRadius: 7,
+      backgroundColor: "#39D98A",
+      borderWidth: 2,
+      borderColor: colors.surface,
+    },
+    featuredArtistAvatarFallback: {
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: colors.background,
+    },
+    featuredArtistInitial: { color: colors.accent, fontFamily: fonts.display, fontSize: 22, fontWeight: "700" },
     featuredArtistNameRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, width: "100%" },
     featuredArtistName: { flexShrink: 1, color: colors.text, fontSize: 12, fontWeight: "800", textAlign: "center" },
-    artistLiveBadge: { flexDirection: "row", alignItems: "center", alignSelf: "center", gap: 4, marginTop: 5, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 999, backgroundColor: "#173D2A" },
+    artistLiveBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      alignSelf: "center",
+      gap: 4,
+      marginTop: 5,
+      paddingHorizontal: 7,
+      paddingVertical: 3,
+      borderRadius: 999,
+      backgroundColor: "#173D2A",
+      maxWidth: "100%",
+    },
     artistLiveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#39D98A" },
-    artistLiveText: { color: "#79F2B4", fontSize: 9, fontWeight: "800", letterSpacing: 0.6 },
-    featuredArtistLocation: { width: "100%", color: colors.textMuted, fontSize: 10, textAlign: "center", marginTop: 4 },
+    artistLiveText: { color: "#79F2B4", fontSize: 9.5, fontWeight: "800", letterSpacing: 0.4, flexShrink: 1 },
+    artistLastSeenBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      alignSelf: "center",
+      gap: 3,
+      marginTop: 5,
+      paddingHorizontal: 7,
+      paddingVertical: 3,
+      borderRadius: 999,
+      backgroundColor: mode === "dark" ? "rgba(26, 23, 32, 0.78)" : "rgba(255, 255, 255, 0.78)",
+      borderWidth: 1,
+      borderColor: colors.border,
+      maxWidth: "100%",
+    },
+    artistLastSeenText: { color: colors.textMuted, fontSize: 9.5, fontWeight: "700", flexShrink: 1 },
+    featuredArtistLocation: { width: "100%", color: colors.textMuted, fontSize: 10, fontWeight: "600", textAlign: "center", marginTop: 4 },
     storiesSection: { marginBottom: 20 },
     storiesRail: { gap: 14, paddingVertical: 3, paddingHorizontal: 2 },
     storyArtistButton: { width: 70, alignItems: "center", gap: 5 },

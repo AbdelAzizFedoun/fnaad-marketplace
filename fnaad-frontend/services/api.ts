@@ -1,4 +1,4 @@
-import axios, { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from "axios";
+import axios, { AxiosError, AxiosRequestConfig, AxiosResponse, InternalAxiosRequestConfig } from "axios";
 import * as SecureStore from "expo-secure-store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
@@ -193,6 +193,25 @@ export const loginUser = async (email: string, password: string) => {
   return res;
 };
 
+export const googleAuthUser = async (payload: {
+  id_token: string;
+  role?: "customer" | "artist";
+  phone_number?: string | null;
+  region?: string;
+  national_id_number?: string;
+}) => {
+  const response = await api.post(
+    "/accounts/google/",
+    payload,
+    { skipAuth: true } as AxiosRequestConfig
+  );
+  if (response.data.access && response.data.refresh) {
+    await storage.setItem(ACCESS_KEY, response.data.access);
+    await storage.setItem(REFRESH_KEY, response.data.refresh);
+  }
+  return response;
+};
+
 export const logoutUser = async () => {
   // Blacklist the refresh token server-side so it can no longer
   // mint new access tokens — a real logout, not just local cleanup.
@@ -226,7 +245,8 @@ export const restoreSession = async (): Promise<boolean> => {
 
 export const getMe = () => api.get("/accounts/me/");
 
-export const getProductDetail = (id: number) => api.get(`/catalog/products/${id}/`);
+export const getProductDetail = (id: number, config?: { timeout?: number }) =>
+  api.get(`/catalog/products/${id}/`, config);
 
 export const createProduct = (data: {
   title: string;
@@ -460,6 +480,14 @@ export const startCommissionConversation = (commissionResponseId: number) =>
 export const getMyConversations = () => api.get("/catalog/conversations/");
 export const getUnreadMessageCount = () => api.get("/catalog/conversations/unread-count/");
 
+export type ActivitySummary = {
+  unread_notifications: number;
+  unread_messages: number;
+  incoming_calls: VoiceCall[];
+};
+
+export const getActivitySummary = () => api.get<ActivitySummary>("/catalog/activity/summary/");
+
 export const getConversationDetail = (id: number) =>
   api.get(`/catalog/conversations/${id}/`);
 
@@ -618,13 +646,16 @@ export const activateSubscription = (subscriptionId: number, data: { action: str
 export const verifyArtist = (artistId: number, isVerified: boolean) =>
   api.patch(`/catalog/admin/artists/${artistId}/verify/`, { is_verified: isVerified });
 
+export const getFeaturedArtists = (params?: { region?: string; limit?: number }) =>
+  api.get("/catalog/artists/", { params, skipAuth: true } as any);
+
 export const getArtistProfile = (artistId: number) => api.get(`/catalog/artists/${artistId}/`);
 
 export const getArtistCallBackdrop = (artistId: number) =>
   api.get<{ image: string | null }>(`/catalog/artists/${artistId}/call-backdrop/`);
 
-export const getArtistProducts = (artistId: number) =>
-  api.get(`/catalog/artists/${artistId}/products/`);
+export const getArtistProducts = (artistId: number, config?: { timeout?: number }) =>
+  api.get(`/catalog/artists/${artistId}/products/`, config);
 export const getArtistFollowStatus = (artistId: number) => api.get(`/catalog/artists/${artistId}/follow/`);
 export const toggleArtistFollow = (artistId: number) => api.post(`/catalog/artists/${artistId}/follow/`);
 export const getFollowerProfile = (userId: number) => api.get(`/accounts/followers/${userId}/profile/`);

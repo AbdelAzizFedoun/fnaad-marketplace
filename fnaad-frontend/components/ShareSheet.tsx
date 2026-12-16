@@ -70,7 +70,7 @@ const OPTIONS: ShareOption[] = [
         icon: { family: "FontAwesome", name: "whatsapp" },
         action: async (text) => {
             const encoded = encodeURIComponent(text);
-            await openOrFallback(`whatsapp://send?text=${encoded}`, `http://wa.me/?text=${encoded}`);
+            await openOrFallback(`whatsapp://send?text=${encoded}`, `https://wa.me/?text=${encoded}`);
         },
     },
     {
@@ -79,7 +79,7 @@ const OPTIONS: ShareOption[] = [
         color: "#1877F2",
         icon: { family: "FontAwesome", name: "facebook" },
         action: async (_text, url) => {
-            await Linking.openURL(`http://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`);
+            await Linking.openURL(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`);
         },
     },
     {
@@ -92,7 +92,7 @@ const OPTIONS: ShareOption[] = [
             if (canOpen) {
                 await Linking.openURL("instagram://app");
             } else {
-                await Linking.openURL("http://apps.apple.com/app/instagram/id389801252");
+                await Linking.openURL("https://apps.apple.com/app/instagram/id389801252");
             }
         },
     },
@@ -103,7 +103,7 @@ const OPTIONS: ShareOption[] = [
         icon: { family: "FontAwesome5", name: "x-twitter" as any },
         action: async (text, url) => {
             const encoded = encodeURIComponent(`${text}\n${url}`);
-            await openOrFallback(`twitter://post?message=${encoded}`, `http://twitter.com/intent/tweet?text=${encoded}`);
+            await openOrFallback(`twitter://post?message=${encoded}`, `https://twitter.com/intent/tweet?text=${encoded}`);
         },
     },
     {
@@ -116,7 +116,7 @@ const OPTIONS: ShareOption[] = [
             const encodedText = encodeURIComponent(text);
             await openOrFallback(
                 `tg://msg?text=${encodeURIComponent(`${text}\n${url}`)}`,
-                `http://t.me/share/url?url=${encodedUrl}&text=${encodedText}`
+                `https://t.me/share/url?url=${encodedUrl}&text=${encodedText}`
             );
         },
     },

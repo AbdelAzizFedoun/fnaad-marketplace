@@ -7,6 +7,9 @@ import { useTheme } from "../../context/ThemeContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { Ionicons } from "@expo/vector-icons";
 import ScreenHeader from "../../components/ScreenHeader";
+import IconWallpaper from "../../components/IconWallpaper";
+import AuthRequiredState from "../../components/AuthRequiredState";
+import { useAuth } from "../../context/AuthContext";
 import React from "react";
 
 type FavoriteEntry = {
@@ -26,6 +29,7 @@ export default function FavoritesScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const { t } = useLanguage();
+  const { user } = useAuth();
   const styles = createStyles(colors);
 
   const [favorites, setFavorites] = useState<FavoriteEntry[]>([]);
@@ -34,6 +38,7 @@ export default function FavoritesScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const load = () => {
+    if (!user) return;
     setLoading(true);
     setError(null);
     getMyFavorites()
@@ -52,9 +57,11 @@ export default function FavoritesScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      load();
-    }, [])
+      if (user) load();
+    }, [user])
   );
+
+  if (!user) return <View style={styles.container}><IconWallpaper variant="favorites" color={colors.accent} /><ScreenHeader title={t("favorites") || "My favorites"} showProfileAction /><AuthRequiredState message="Sign in to save and manage your favorite artworks." /></View>;
 
   const handleRemove = (productId: number) => {
     setFavorites((prev) => prev.filter((f) => f.product !== productId));
@@ -64,6 +71,7 @@ export default function FavoritesScreen() {
   if (error) {
     return (
       <View style={styles.container}>
+        <IconWallpaper variant="favorites" color={colors.accent} />
         <ScreenHeader title={t("favorites") || "My favorites"} showProfileAction />
         <View style={styles.errorContainer}>
           <Text style={styles.errorText}>{error}</Text>
@@ -77,6 +85,7 @@ export default function FavoritesScreen() {
 
   return (
     <View style={styles.container}>
+      <IconWallpaper variant="favorites" color={colors.accent} />
       <ScreenHeader title={t("favorites") || "My favorites"} showProfileAction />
 
       {loading ? (

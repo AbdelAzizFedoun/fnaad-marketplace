@@ -1,5 +1,5 @@
 import React from "react";
-import { View, StyleSheet, Platform, useWindowDimensions } from "react-native";
+import { View, StyleSheet, useWindowDimensions, type ColorValue } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 type IoniconsName = React.ComponentProps<typeof Ionicons>["name"];
@@ -11,20 +11,15 @@ interface TabBarIconProps {
   inactiveIcon: IoniconsName;
   /** Whether this tab is currently focused */
   focused: boolean;
-  /** Active colour – passed by the tab bar */
-  color: any;
+  /** Active or inactive tint colour passed by the tab bar */
+  color: ColorValue;
   /** Optional override for the icon size (auto-calculated if omitted) */
   size?: number;
 }
 
 /**
- * A responsive, platform-consistent tab-bar icon built on Ionicons
- * (bundled with Expo — zero extra dependencies).
- *
- * Responsiveness:
- *  – Size scales with screen width so icons stay proportional on phones,
- *    tablets, and foldables.
- *  – Active state shows a subtle background indicator dot for clarity.
+ * Responsive tab-bar icon with a proportional focus pill that never crowds
+ * or clips the tab label underneath.
  */
 export default function TabBarIcon({
   activeIcon,
@@ -34,31 +29,14 @@ export default function TabBarIcon({
   size: sizeProp,
 }: TabBarIconProps) {
   const { width } = useWindowDimensions();
-
-  // Responsive sizing: clamp between 20 and 30 based on screen width
-  const responsiveSize = sizeProp ?? Math.min(30, Math.max(20, Math.round(width * 0.06)));
+  const iconSize = sizeProp ?? Math.min(24, Math.max(20, Math.round(width * 0.052)));
 
   return (
-    <View style={styles.wrapper}>
-      {/* Active indicator dot */}
-      {focused && (
-        <View
-          style={[
-            styles.indicator,
-            {
-              backgroundColor: color,
-              width: responsiveSize * 1.6,
-              height: responsiveSize * 1.6,
-              borderRadius: responsiveSize,
-            },
-          ]}
-        />
-      )}
+    <View style={[styles.wrapper, focused && styles.wrapperFocused]}>
       <Ionicons
         name={focused ? activeIcon : inactiveIcon}
-        size={responsiveSize}
-        color={focused ? "#fff" : color}
-        style={{ zIndex: 1 }}
+        size={iconSize}
+        color={color}
       />
     </View>
   );
@@ -69,10 +47,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     width: 44,
-    height: 44,
+    height: 28,
+    borderRadius: 14,
   },
-  indicator: {
-    position: "absolute",
-    opacity: 0.85,
+  wrapperFocused: {
+    backgroundColor: "rgba(201, 162, 75, 0.16)",
   },
 });

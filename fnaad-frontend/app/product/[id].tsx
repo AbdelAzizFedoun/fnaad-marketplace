@@ -7,7 +7,6 @@ import { useAuth } from "../../context/AuthContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { useTheme } from "../../context/ThemeContext";
 import { useNetwork } from "../../context/NetworkContext";
-import OfflineBanner from "../../components/OfflineBanner";
 import { saveProductDetailCache, getProductDetailCache } from "../../services/offlineCache";
 import ScreenHeader from "../../components/ScreenHeader";
 import ShareSheet from "../../components/ShareSheet";
@@ -30,9 +29,9 @@ type Product = {
   artist_user_id: number;
   artist_name: string;
   artist_avatar: string | null;
-  artist_phone: string;
-  artist_mobile_money_number: string;
-  artist_mobile_money_provider: string;
+  artist_phone?: string | null;
+  artist_mobile_money_number?: string | null;
+  artist_mobile_money_provider?: string | null;
   artist_is_verified: boolean;
   average_rating: number | null;
   review_count: number;
@@ -188,21 +187,20 @@ export default function ProductDetailScreen() {
   const openedNotificationCommentsFor = useRef<string | null>(null);
 
   const loadProductData = () => {
-    getProductDetail(Number(id))
+    getProductDetail(Number(id), { timeout: 15000 })
       .then((res) => {
         setProduct(res.data);
         saveProductDetailCache(Number(id), res.data);
         getProductReviews(Number(id))
           .then((r) => setReviews(unwrapList(r.data)))
           .catch((err) => console.log("Reviews load error:", err.message));
-        return getArtistProducts(res.data.artist_id);
-      })
-      .then((res) => {
-        if (res) {
-          setOtherProducts(
-            unwrapList<Product>(res.data).filter((p: Product) => p.id !== Number(id))
-          );
-        }
+        // Related artwork is secondary; it must not turn a successfully
+        // loaded product into a failed detail page when its request is slow.
+        getArtistProducts(res.data.artist_id, { timeout: 15000 })
+          .then((related) => setOtherProducts(
+            unwrapList<Product>(related.data).filter((p: Product) => p.id !== Number(id))
+          ))
+          .catch((err) => console.log("Related artwork error:", err.message));
       })
       .catch((err) => {
         const status = err.response?.status;
@@ -330,12 +328,16 @@ export default function ProductDetailScreen() {
   };
 
   const handleContact = () => {
+    if (!loggedIn) {
+      router.push("/login");
+      return;
+    }
     if (!product?.artist_phone) return;
     const digitsOnly = product.artist_phone.replace(/\D/g, "");
     const message = encodeURIComponent(
       t("contactMessagePrefill", { title: product.title })
     );
-    const url = `http://wa.me/${digitsOnly}?text=${message}`;
+    const url = `https://wa.me/${digitsOnly}?text=${message}`;
     Linking.openURL(url).catch(() => {
       setErrorMsg(t("whatsappError"));
     });
@@ -445,14 +447,15 @@ export default function ProductDetailScreen() {
     if (!a.is_primary && b.is_primary) return 1;
     return (a.order ?? 0) - (b.order ?? 0);
   })[0];
-  const providerLabel = PROVIDER_LABELS[product.artist_mobile_money_provider] || product.artist_mobile_money_provider;
+  const providerLabel = product.artist_mobile_money_provider
+    ? PROVIDER_LABELS[product.artist_mobile_money_provider] || product.artist_mobile_money_provider
+    : "";
   // The API refuses a conversation between an artist and themselves, so do not
   // offer the button to the artist looking at their own artwork.
   const isOwnProduct = !!user && product.artist_user_id === user.id;
 
   return (
     <View style={styles.container}>
-      <OfflineBanner onRetry={loadProductData} />
       <ScreenHeader title={product.title} />
       <ScrollView style={styles.productScroll} contentContainerStyle={styles.scrollContent}>
         <Pressable
@@ -507,7 +510,7 @@ export default function ProductDetailScreen() {
             <Ionicons name="person-circle-outline" size={15} color={colors.accent} />
             <Text style={styles.artistProfileLinkText}>{t("viewArtistProfileAndBio")}</Text>
           </Pressable>
-          <Text style={styles.price}>{product.price_xaf != null ? `${product.price_xaf} XAF` : "Price on request"}</Text>
+          <Text style={styles.price}>{product.price_xaf != null ? `${product.price_xaf} XAF` : t("priceOnRequest")}</Text>
           <View style={styles.socialSummary}>
             <Text style={styles.socialSummaryText}>{product.like_count || 0} {(product.like_count || 0) === 1 ? t("like") : t("like") + "s"}</Text>
             <Pressable onPress={handleOpenComments} hitSlop={8}>
@@ -538,13 +541,21 @@ export default function ProductDetailScreen() {
             {product.passport_token && <Text style={styles.passportId}>{t("passportIdLabel")} {product.passport_token.slice(0, 8).toUpperCase()}</Text>}
           </View>
 
-          <View style={styles.paymentBox}>
-            <Text style={styles.paymentLabel}>{t("paymentTitle")}</Text>
-            <Text style={styles.paymentValue}>
-              {providerLabel} — {product.artist_mobile_money_number}
-            </Text>
-            <Text style={styles.paymentHint}>{t("paymentHint")}</Text>
-          </View>
+          {(loggedIn && product.artist_mobile_money_number) ? (
+            <View style={styles.paymentBox}>
+              <Text style={styles.paymentLabel}>{t("paymentTitle")}</Text>
+              <Text style={styles.paymentValue}>
+                {providerLabel ? `${providerLabel} — ` : ""}{product.artist_mobile_money_number}
+              </Text>
+              <Text style={styles.paymentHint}>{t("paymentHint")}</Text>
+            </View>
+          ) : !loggedIn ? (
+            <Pressable style={styles.paymentBox} onPress={() => router.push("/login")} accessibilityRole="button">
+              <Text style={styles.paymentLabel}>{t("paymentTitle")}</Text>
+              <Text style={styles.paymentHint}>{t("signInToViewPayment")}</Text>
+              <Text style={styles.paymentSignInLink}>{t("signInToContact")} →</Text>
+            </Pressable>
+          ) : null}
 
           {!isOwnProduct && !product.is_sold && (
             <View style={styles.purchaseGuide}>
@@ -557,7 +568,7 @@ export default function ProductDetailScreen() {
             <>
               {product.price_xaf == null ? (
                 <Pressable style={styles.messageBtn} onPress={handlePriceRequest} disabled={startingChat}>
-                  <Text style={styles.messageBtnText}>Contact artist to discuss price</Text>
+                  <Text style={styles.messageBtnText}>{t("discussPriceWithArtist")}</Text>
                 </Pressable>
               ) : (
                 <Pressable
@@ -574,7 +585,7 @@ export default function ProductDetailScreen() {
             </>
           )}
 
-          {!product.is_sold && (
+          {!product.is_sold && !!product.artist_phone && (
             <Pressable style={styles.contactBtn} onPress={handleContact}>
               <Text style={styles.contactBtnText}>{t("contactWhatsapp")}</Text>
             </Pressable>
@@ -625,7 +636,7 @@ export default function ProductDetailScreen() {
                   <Pressable style={styles.otherCard} onPress={() => router.push(`/product/${item.id}`)}>
                     {url && <Image source={{ uri: url }} style={styles.otherCardImage} />}
                     <Text style={styles.otherCardTitle} numberOfLines={1}>{item.title}</Text>
-                    <Text style={styles.otherCardPrice}>{item.price_xaf != null ? `${item.price_xaf} XAF` : "Price on request"}</Text>
+                    <Text style={styles.otherCardPrice}>{item.price_xaf != null ? `${item.price_xaf} XAF` : t("priceOnRequest")}</Text>
                   </Pressable>
                 );
               }}
@@ -830,6 +841,7 @@ function createStyles(
     paymentLabel: { color: colors.textMuted, fontSize: 11, textTransform: "uppercase", letterSpacing: 0.5, fontWeight: "600" },
     paymentValue: { color: colors.accent, fontSize: 17, fontWeight: "700", marginTop: 8 },
     paymentHint: { color: colors.textMuted, fontSize: 12, marginTop: 8, lineHeight: 17 },
+    paymentSignInLink: { color: colors.accent, fontSize: 13, fontWeight: "700", marginTop: 10 },
     purchaseGuide: {
       borderWidth: 1, borderColor: colors.border, borderRadius: 12,
       padding: 14, marginTop: 14, backgroundColor: colors.surface,

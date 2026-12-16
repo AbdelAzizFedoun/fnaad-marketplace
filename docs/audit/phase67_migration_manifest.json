@@ -1,0 +1,184 @@
+{
+  "schema_version": "phase67-step1-v1",
+  "generated_from": "static_source_inspection_only",
+  "total_expected_migrations": 113,
+  "app_count": 12,
+  "corrections_from_phase66m": [
+    {
+      "app": "catalog",
+      "phase66m_incorrect": "0019_productmoderationevent",
+      "actual_source_migration": "0019_message_edited_at",
+      "source_file": "fnaad-backend/catalog/migrations/0019_message_edited_at.py",
+      "notes": "ProductModerationEvent is created by catalog.0029_productmoderationevent."
+    },
+    {
+      "app": "catalog",
+      "phase66m_incorrect": "0020_message_reply_to_messagereaction",
+      "actual_source_migration": "0020_conversation_typing_and_block",
+      "source_file": "fnaad-backend/catalog/migrations/0020_conversation_typing_and_block.py",
+      "notes": "Message.reply_to and MessageReaction are created by catalog.0018_message_reply_to_messagereaction."
+    }
+  ],
+  "preserved_branch_history": [
+    {
+      "app": "accounts",
+      "branch_migrations": [
+        "0007_alter_user_email",
+        "0007_user_web_push_subscription"
+      ],
+      "merge_migration": "0024_merge_20261130_0854",
+      "notes": "0007_user_web_push_subscription depends on 0022_remove_artiststudiophoto_studio_media_exactly_one_file_and_more and merges with 0023_user_is_paused in 0024_merge_20261130_0854."
+    }
+  ],
+  "explicitly_excluded": [
+    {
+      "app": "billing",
+      "name": "0008_alter_subscription_monthly_price_xaf",
+      "reason": "Absent from fnaad-backend/billing/migrations/ and explicitly forbidden in Phase 66M/67 manifest rules."
+    },
+    {
+      "app": "authtoken",
+      "name": "*",
+      "reason": "rest_framework.authtoken is not in INSTALLED_APPS; explicitly excluded from manifest."
+    }
+  ],
+  "migrations_by_app": {
+    "admin": [
+      "0001_initial",
+      "0002_logentry_remove_auto_add",
+      "0003_logentry_add_action_flag_choices"
+    ],
+    "auth": [
+      "0001_initial",
+      "0002_alter_permission_name_max_length",
+      "0003_alter_user_email_max_length",
+      "0004_alter_user_username_opts",
+      "0005_alter_user_last_login_null",
+      "0006_require_contenttypes_0002",
+      "0007_alter_validators_add_error_messages",
+      "0008_alter_user_username_max_length",
+      "0009_alter_user_last_name_max_length",
+      "0010_alter_group_name_max_length",
+      "0011_update_proxy_permissions",
+      "0012_alter_user_first_name_max_length"
+    ],
+    "contenttypes": [
+      "0001_initial",
+      "0002_remove_content_type_name"
+    ],
+    "sessions": [
+      "0001_initial"
+    ],
+    "token_blacklist": [
+      "0001_initial",
+      "0002_outstandingtoken_jti_hex",
+      "0003_auto_20171017_2007",
+      "0004_auto_20171017_2013",
+      "0005_remove_outstandingtoken_jti",
+      "0006_auto_20171017_2113",
+      "0007_auto_20171017_2214",
+      "0008_migrate_to_bigautofield",
+      "0010_fix_migrate_to_bigautofield",
+      "0011_linearizes_history",
+      "0012_alter_outstandingtoken_user",
+      "0013_alter_blacklistedtoken_options_and_more"
+    ],
+    "accounts": [
+      "0001_initial",
+      "0002_user_last_seen",
+      "0003_artistprofile_gender_artistprofile_region",
+      "0004_artistprofile_is_suspended_and_more",
+      "0005_user_expo_push_token",
+      "0006_alter_user_email",
+      "0007_alter_user_email",
+      "0007_user_web_push_subscription",
+      "0008_passwordresetcode",
+      "0009_alter_user_email",
+      "0010_user_profile_photo",
+      "0011_artistprofile_storefront_details",
+      "0012_notification",
+      "0013_artistprofile_national_id_number",
+      "0014_alter_artistprofile_gender_and_more",
+      "0015_artistprofile_free_trial_ends_at_and_more",
+      "0016_artistprofile_copy_strikes",
+      "0017_artistprofile_artist_of_week_note_and_more",
+      "0018_artist_studio_video",
+      "0019_artiststudiostorycomment_artiststudiostorylike",
+      "0020_artiststudiostoryview",
+      "0021_alter_artiststudiophoto_video",
+      "0022_remove_artiststudiophoto_studio_media_exactly_one_file_and_more",
+      "0023_user_is_paused",
+      "0024_merge_20261130_0854",
+      "0025_artiststudiophoto_story_indexes"
+    ],
+    "billing": [
+      "0001_initial",
+      "0002_subscriptionpayment",
+      "0003_alter_subscription_monthly_price_xaf",
+      "0004_alter_subscription_status",
+      "0005_rename_campay_reference_provider_transaction_id",
+      "0006_registration_fee",
+      "0007_subscriptionpayment_provider"
+    ],
+    "catalog": [
+      "0001_initial",
+      "0002_conversation_message",
+      "0003_conversation_status",
+      "0004_message_latitude_message_longitude_and_more",
+      "0005_conversation_artist_last_read_at_and_more",
+      "0006_product_category",
+      "0007_conversation_is_reported_conversation_report_reason_and_more",
+      "0008_product_is_sold_product_sold_at",
+      "0009_favorite",
+      "0010_review",
+      "0011_product_view_count",
+      "0012_commissionrequest_commissionresponse",
+      "0013_sitesettings",
+      "0014_message_document_message_image_and_more",
+      "0015_alter_conversation_unique_together_and_more",
+      "0016_product_category_hall_of_fame",
+      "0017_conversation_cancelled_at",
+      "0018_message_reply_to_messagereaction",
+      "0019_message_edited_at",
+      "0020_conversation_typing_and_block",
+      "0021_message_audio",
+      "0022_message_is_forwarded",
+      "0023_productimage_thumbnail",
+      "0024_alter_commissionrequest_category_and_more",
+      "0025_alter_sitesettings_options_and_more",
+      "0026_product_is_public_visible_and_more",
+      "0027_backfill_approved_product_visibility",
+      "0028_product_copy_confidence_product_copy_of_and_more",
+      "0029_productmoderationevent",
+      "0030_product_creation_method_product_passport_token_and_more",
+      "0031_product_moods",
+      "0032_spotlightfeature",
+      "0033_voicecall_voicecallsignal_and_more",
+      "0034_alter_commissionrequest_category_and_more",
+      "0035_alter_productimage_image_and_more",
+      "0036_alter_message_audio",
+      "0037_conversation_pinned_message_message_deleted_by",
+      "0038_alter_product_price_xaf",
+      "0039_commissionrequest_reference_image",
+      "0040_voicecall_timing",
+      "0041_conversation_direct_artist",
+      "0042_userreport",
+      "0043_alter_userreport_options",
+      "0044_remove_productimage_redundant_indexes"
+    ],
+    "orders": [
+      "0001_initial",
+      "0002_alter_order_status"
+    ],
+    "social": [
+      "0001_initial",
+      "0002_delete_review"
+    ],
+    "storefront": [
+      "0001_initial"
+    ],
+    "subscriptions": [
+      "0001_initial"
+    ]
+  }
+}

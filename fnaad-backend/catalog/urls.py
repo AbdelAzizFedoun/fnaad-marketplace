@@ -9,7 +9,7 @@ from .views import (
     MarkConversationReadView, ProductUpdateDeleteView,
     ProductImageDeleteView, AdminDashboardStatsView, RegistrationStatsView,
     AdminArtistListView, AdminArtistVerifyView,
-    ArtistProfileDetailView, ArtistCallBackdropView, ArtistProductsListView, ArtistFollowToggleView,
+    PublicArtistListView, ArtistProfileDetailView, ArtistCallBackdropView, ArtistProductsListView, ArtistFollowToggleView,
     MyArtistProfileView, MyArtistStudioPhotoListCreateView, MyArtistStudioPhotoDeleteView,
     ArtistStoryListView, ArtistStoryViewCreateView, MyArtistStoryAnalyticsView,
     ArtistStoryLikeView, ArtistStoryCommentListCreateView,
@@ -22,7 +22,7 @@ from .views import (
     product_public_view, SiteSettingsView,
     UnreadMessageCountView,
     ResumeCancelledConversationView, SpotlightListView, MySpotlightFeaturesView, CreateSpotlightRequestView, ArtistSpotlightApprovalView, AdminSpotlightFeaturesView, AdminSpotlightApprovalView,
-    VoiceCallStartView, VoiceCallHistoryView, ActiveVoiceCallView, VoiceCallStatusView, VoiceCallSignalsView, ArtistCallSearchView, StartArtistCallConversationView,
+    VoiceCallStartView, VoiceCallHistoryView, ActiveVoiceCallView, ActivitySummaryView, VoiceCallStatusView, VoiceCallSignalsView, ArtistCallSearchView, StartArtistCallConversationView,
     UserReportCreateView, AdminUserReportListView,
 )
 from .admin_views import FlaggedCopiesListView, ConfirmCopyView, OverruleCopyView, EvidenceReviewListView, EvidenceReviewDecisionView
@@ -50,6 +50,7 @@ urlpatterns = [
     path("conversations/start-commission/", StartCommissionConversationView.as_view(), name="conversation-start-commission"),
     path("conversations/", MyConversationsListView.as_view(), name="conversation-list"),
     path("conversations/unread-count/", UnreadMessageCountView.as_view(), name="conversation-unread-count"),
+    path("activity/summary/", ActivitySummaryView.as_view(), name="activity-summary"),
     path("conversations/<int:pk>/", ConversationDetailView.as_view(), name="conversation-detail"),
     path("conversations/<int:pk>/voice-calls/", VoiceCallStartView.as_view(), name="voice-call-start"),
     path("voice-calls/history/", VoiceCallHistoryView.as_view(), name="voice-call-history"),
@@ -77,6 +78,7 @@ urlpatterns = [
     path("admin/artists/", AdminArtistListView.as_view(), name="admin-artist-list"),
     path("admin/artists/<int:pk>/verify/", AdminArtistVerifyView.as_view(), name="admin-artist-verify"),
     path("admin/artists/<int:pk>/suspend/", AdminArtistSuspendView.as_view(), name="admin-artist-suspend"),
+    path("artists/", PublicArtistListView.as_view(), name="public-artist-list"),
     path("artists/<int:artist_id>/call-backdrop/", ArtistCallBackdropView.as_view(), name="artist-call-backdrop"),
     path("artists/<int:pk>/", ArtistProfileDetailView.as_view(), name="artist-profile"),
     path("artists/<int:pk>/follow/", ArtistFollowToggleView.as_view(), name="artist-follow"),

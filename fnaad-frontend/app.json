@@ -107,7 +107,7 @@
         }
       ],
       "expo-video",
-      "@config-plugins/react-native-webrtc"
+      "@react-native-google-signin/google-signin"
     ],
     "extra": {
       "router": {},

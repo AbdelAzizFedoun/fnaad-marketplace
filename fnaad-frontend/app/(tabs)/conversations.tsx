@@ -6,11 +6,12 @@ import { useLanguage } from "../../context/LanguageContext";
 import { useTheme } from "../../context/ThemeContext";
 import { useAuth } from "../../context/AuthContext";
 import { useNetwork } from "../../context/NetworkContext";
-import OfflineBanner from "../../components/OfflineBanner";
 import { saveConversationsCache, getConversationsCache } from "../../services/offlineCache";
 import ScreenHeader from "../../components/ScreenHeader";
+import IconWallpaper from "../../components/IconWallpaper";
 import Image from "../../components/MediaImage";
 import { Ionicons } from "@expo/vector-icons";
+import AuthRequiredState from "../../components/AuthRequiredState";
 import React from "react";
 
 type ConversationSummary = {
@@ -66,6 +67,7 @@ export default function ConversationsListScreen() {
   const [filter, setFilter] = useState<ListFilter>("all");
 
   const load = () => {
+    if (!user) return;
     setError(null);
     getMyConversations()
       .then((res) => {
@@ -111,14 +113,16 @@ export default function ConversationsListScreen() {
         setLoading(false);
       }
     });
-    load();
-  }, []);
+    if (user) load();
+  }, [user]);
 
   useFocusEffect(
     React.useCallback(() => {
-      load();
-    }, [])
+      if (user) load();
+    }, [user])
   );
+
+  if (!user) return <View style={styles.container}><IconWallpaper variant="messages" color={colors.accent} /><ScreenHeader title={t("myConversationsTitle")} showProfileAction /><AuthRequiredState message="Sign in to view your messages and contact artists." /></View>;
 
   const query = searchQuery.trim().toLowerCase();
   const filtered = conversations
@@ -142,6 +146,7 @@ export default function ConversationsListScreen() {
   if (loading) {
     return (
       <View style={styles.container}>
+        <IconWallpaper variant="messages" color={colors.accent} />
         <ActivityIndicator color={colors.accent} />
       </View>
     );
@@ -150,6 +155,7 @@ export default function ConversationsListScreen() {
   if (error) {
     return (
       <View style={styles.container}>
+        <IconWallpaper variant="messages" color={colors.accent} />
         <ScreenHeader title={t("myConversationsTitle")} showProfileAction />
         <View style={styles.errorContainer}>
           <Text style={styles.errorText}>{error}</Text>
@@ -163,7 +169,7 @@ export default function ConversationsListScreen() {
 
   return (
     <View style={styles.container}>
-      <OfflineBanner onRetry={onRefresh} />
+      <IconWallpaper variant="messages" color={colors.accent} />
       <ScreenHeader title={t("myConversationsTitle")} showProfileAction />
 
       <View style={styles.searchRow}>

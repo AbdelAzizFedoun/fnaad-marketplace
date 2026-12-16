@@ -10,6 +10,7 @@ django-cors-headers==4.9.0
 django-storages[s3]==1.14.6
 djangorestframework==3.17.1
 djangorestframework_simplejwt==5.5.1
+google-auth>=2.30,<3
 docstring_parser==0.18.0
 gunicorn==26.2.0
 h11==0.16.0

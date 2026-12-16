@@ -51,12 +51,15 @@ export default function VoiceCallOverlay({
   onToggleMute,
   onDismiss,
 }: Props) {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const { mode } = useTheme();
+  const isWideLayout = width >= 768 && height >= 480;
+  const panelWidth = Math.min(440, width - 48);
+  const panelHeight = Math.min(680, height - 48);
   const visible = phase !== "idle";
   const terminal = phase === "ended" || phase === "error";
   const serverFailure = phase === "error" && /status code 5\d{2}/i.test(error);
-  const avatarSize = Math.min(132, Math.max(92, width * 0.32));
+  const avatarSize = Math.min(132, Math.max(92, isWideLayout ? 112 : width * 0.32));
   const actionSize = Math.min(68, Math.max(58, width * 0.17));
   const actionGap = Math.min(24, Math.max(12, width * 0.07));
   // Start on the phone earpiece to prevent acoustic feedback and background hiss.
@@ -113,97 +116,118 @@ export default function VoiceCallOverlay({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={phase === "incoming" ? onDecline : onEnd}>
-      <View style={[styles.backdrop, { backgroundColor: colors.background }]}>
-        {remoteArtwork ? (
-          <>
-            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-              <Image
-                source={{ uri: remoteArtwork }}
-                resizeMode="cover"
-                blurRadius={18}
+      <View
+        style={[
+          styles.backdrop,
+          isWideLayout && styles.desktopBackdrop,
+          { backgroundColor: isWideLayout ? "rgba(12, 10, 14, 0.58)" : colors.background },
+        ]}
+      >
+        {remoteStream && <VoiceCallAudio stream={remoteStream} accessibilityLabel={t("voiceCallRemoteAudio")} />}
+        <View
+          style={[
+            styles.panel,
+            { backgroundColor: colors.background },
+            isWideLayout && styles.desktopPanel,
+            isWideLayout && { width: panelWidth, height: panelHeight, borderColor: colors.surface },
+          ]}
+        >
+          {remoteArtwork ? (
+            <>
+              <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+                <Image
+                  source={{ uri: remoteArtwork }}
+                  resizeMode="cover"
+                  blurRadius={18}
+                  style={[
+                    StyleSheet.absoluteFill,
+                    styles.artworkWallpaper,
+                    mode === "light" && styles.lightArtworkWallpaper,
+                  ]}
+                />
+              </View>
+              <View
+                pointerEvents="none"
                 style={[
                   StyleSheet.absoluteFill,
-                  styles.artworkWallpaper,
-                  mode === "light" && styles.lightArtworkWallpaper,
+                  mode === "light" ? styles.lightWallpaperShade : styles.wallpaperShade,
                 ]}
               />
-            </View>
-            <View
-              pointerEvents="none"
-              style={[
-                StyleSheet.absoluteFill,
-                mode === "light" ? styles.lightWallpaperShade : styles.wallpaperShade,
-              ]}
-            />
-          </>
-        ) : (
-          <IconWallpaper variant="calls" color={colors.accent} />
-        )}
-        {remoteStream && <VoiceCallAudio stream={remoteStream} accessibilityLabel={t("voiceCallRemoteAudio")} />}
-        <SafeAreaView style={styles.safeArea}>
-          <View style={styles.topBar}>
-            <View style={styles.topBarTitle}>
-              <Ionicons name="call-outline" size={18} color={colors.accent} />
-              <Text style={[styles.topBarText, { color: colors.text }]}>FNAAD Call</Text>
-            </View>
-            <Pressable
-              onPress={terminal ? onDismiss : onEnd}
-              hitSlop={12}
-              accessibilityRole="button"
-              accessibilityLabel={terminal ? t("voiceCallClose") : t("voiceCallEnd")}
-              style={styles.topBarClose}
-            >
-              <Ionicons name="close" size={22} color={colors.textMuted} />
-            </Pressable>
-          </View>
-          <ScrollView contentContainerStyle={styles.content} bounces={false}>
-            <View style={styles.identity}>
-              <Animated.View
-                style={[{ transform: [{ scale: pulse }] },
-                  styles.avatarHalo,
-                  {
-                    width: avatarSize + 24,
-                    height: avatarSize + 24,
-                    backgroundColor: colors.surface,
-                    borderColor: colors.accent,
-                  },
-                ]}
+            </>
+          ) : (
+            <IconWallpaper variant="calls" color={colors.accent} />
+          )}
+          <SafeAreaView style={styles.safeArea}>
+            <View style={styles.topBar}>
+              <View style={styles.topBarTitle}>
+                <Ionicons name="call-outline" size={18} color={colors.accent} />
+                <Text style={[styles.topBarText, { color: colors.text }]}>FNAAD Call</Text>
+              </View>
+              <Pressable
+                onPress={terminal ? onDismiss : onEnd}
+                hitSlop={12}
+                accessibilityRole="button"
+                accessibilityLabel={terminal ? t("voiceCallClose") : t("voiceCallEnd")}
+                style={styles.topBarClose}
               >
-                <View
-                  style={[
-                    styles.avatar,
+                <Ionicons name="close" size={22} color={colors.textMuted} />
+              </Pressable>
+            </View>
+            <ScrollView
+              style={styles.identityScroll}
+              contentContainerStyle={styles.identityContent}
+              bounces={false}
+            >
+              <View style={styles.identity}>
+                <Animated.View
+                  style={[{ transform: [{ scale: pulse }] },
+                    styles.avatarHalo,
                     {
-                      width: avatarSize,
-                      height: avatarSize,
-                      borderRadius: avatarSize / 2,
-                      backgroundColor: colors.background,
+                      width: avatarSize + 24,
+                      height: avatarSize + 24,
+                      backgroundColor: colors.surface,
+                      borderColor: colors.accent,
                     },
                   ]}
                 >
-                  {remoteAvatar ? <Image source={{ uri: remoteAvatar }} style={{ width: avatarSize, height: avatarSize, borderRadius: avatarSize / 2 }} /> : <Ionicons name="person" size={avatarSize * 0.42} color={colors.accent} />}
-                </View>
-              </Animated.View>
-              <Text style={[styles.name, { color: colors.text }]} numberOfLines={2}>
-                {remoteName}
-              </Text>
-              <View style={[styles.statusPill, { backgroundColor: colors.surface }]}>
-                <View
-                  style={[
-                    styles.statusDot,
-                    { backgroundColor: phase === "error" ? "#B0524F" : phase === "connected" ? "#39835A" : colors.accent },
-                  ]}
-                />
-                <Text style={[styles.status, { color: colors.textMuted }]}>{title}</Text>
-              </View>
-              {phase === "error" && Platform.OS !== "web" && (
-                <View style={[styles.errorCard, { backgroundColor: colors.surface }]}>
-                  <Ionicons name="alert-circle-outline" size={20} color="#B0524F" />
-                  <Text style={[styles.errorHint, { color: colors.textMuted }]}>
-                    {t(serverFailure ? "voiceCallServerHint" : "voiceCallNetworkHint")}
+                  <View
+                    style={[
+                      styles.avatar,
+                      {
+                        width: avatarSize,
+                        height: avatarSize,
+                        borderRadius: avatarSize / 2,
+                        backgroundColor: colors.background,
+                      },
+                    ]}
+                  >
+                    {remoteAvatar ? <Image source={{ uri: remoteAvatar }} style={{ width: avatarSize, height: avatarSize, borderRadius: avatarSize / 2 }} /> : <Ionicons name="person" size={avatarSize * 0.42} color={colors.accent} />}
+                  </View>
+                </Animated.View>
+                <Text style={[styles.name, { color: colors.text }]} numberOfLines={2}>
+                  {remoteName}
+                </Text>
+                <View style={[styles.statusPill, { backgroundColor: colors.surface }]}>
+                  <View
+                    style={[
+                      styles.statusDot,
+                      { backgroundColor: phase === "error" ? "#B0524F" : phase === "connected" ? "#39835A" : colors.accent },
+                    ]}
+                  />
+                  <Text style={[styles.status, { color: colors.textMuted }]} numberOfLines={2}>
+                    {title}
                   </Text>
                 </View>
-              )}
-            </View>
+                {phase === "error" && (
+                  <View style={[styles.errorCard, { backgroundColor: colors.surface }]}>
+                    <Ionicons name="alert-circle-outline" size={20} color="#B0524F" />
+                    <Text style={[styles.errorHint, { color: colors.textMuted }]}>
+                      {t(serverFailure ? "voiceCallServerHint" : "voiceCallNetworkHint")}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            </ScrollView>
             <View style={[styles.actions, { columnGap: actionGap }]}>
               {phase === "incoming" ? (
                 <>
@@ -224,8 +248,8 @@ export default function VoiceCallOverlay({
                 </>
               )}
             </View>
-          </ScrollView>
-        </SafeAreaView>
+          </SafeAreaView>
+        </View>
       </View>
     </Modal>
   );
@@ -265,6 +289,9 @@ function CallButton({
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1 },
+  desktopBackdrop: { alignItems: "center", justifyContent: "center", padding: 24 },
+  panel: { flex: 1, width: "100%", overflow: "hidden" },
+  desktopPanel: { flex: 0, borderWidth: 1, borderRadius: 28 },
   artworkWallpaper: { opacity: 0.62 },
   lightArtworkWallpaper: { opacity: 0.3 },
   wallpaperShade: { backgroundColor: "rgba(10, 14, 13, 0.56)" },
@@ -274,17 +301,16 @@ const styles = StyleSheet.create({
   topBarTitle: { flexDirection: "row", alignItems: "center", gap: 8 },
   topBarText: { fontSize: 15, fontWeight: "700" },
   topBarClose: { padding: 4 },
-  content: {
+  identityScroll: { flex: 1 },
+  identityContent: {
     flexGrow: 1,
     alignItems: "center",
-    justifyContent: "space-between",
-    alignSelf: "center",
+    justifyContent: "center",
     width: "100%",
-    maxWidth: 480,
     paddingHorizontal: 16,
-    paddingVertical: 20,
+    paddingVertical: 12,
   },
-  identity: { flex: 1, minHeight: 260, width: "100%", alignItems: "center", justifyContent: "center" },
+  identity: { minHeight: 240, width: "100%", alignItems: "center", justifyContent: "center" },
   avatarHalo: { borderWidth: 1, borderRadius: 999, alignItems: "center", justifyContent: "center" },
   avatar: { alignItems: "center", justifyContent: "center" },
   name: { fontSize: 26, fontWeight: "700", marginTop: 24, textAlign: "center", maxWidth: "100%" },
@@ -309,7 +335,7 @@ const styles = StyleSheet.create({
     maxWidth: 360,
   },
   errorHint: { flex: 1, fontSize: 13, marginLeft: 8, textAlign: "center" },
-  actions: { width: "100%", flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", paddingTop: 24, rowGap: 16 },
+  actions: { width: "100%", flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", paddingTop: 16, paddingBottom: 16, rowGap: 12 },
   action: { alignItems: "center", justifyContent: "center", minWidth: 68, minHeight: 78, flexShrink: 1 },
   actionPressed: { opacity: 0.72 },
   actionIcon: { alignItems: "center", justifyContent: "center" },

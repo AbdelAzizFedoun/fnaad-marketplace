@@ -6,6 +6,7 @@ import { useTheme } from "../../context/ThemeContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { useResponsiveLayout } from "../../hooks/useResponsiveLayout";
 import { Ionicons } from "@expo/vector-icons";
+import IconWallpaper from "../../components/IconWallpaper";
 import SubscriptionCountdown from "../../components/SubscriptionCountdown";
 import SubscriptionPaymentCard from "../../components/SubscriptionPaymentCard";
 import React from "react";
@@ -29,45 +30,48 @@ export default function ArtistHubScreen() {
   const [subscriptionRefreshKey, setSubscriptionRefreshKey] = useState(0);
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ padding: 16, paddingTop: topPadding }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-      <View style={styles.header}>
-        <Text style={[styles.title, { color: colors.accent }]}>{t("artistSpace") || "Artist"}</Text>
-        <Pressable
-          onPress={() => router.push("/(tabs)/profile")}
-          hitSlop={10}
-          accessibilityRole="button"
-          accessibilityLabel="Open profile"
-        >
-          <Ionicons name="person-circle-outline" size={30} color={colors.accent} />
-        </Pressable>
-      </View>
-
-      <SubscriptionCountdown refreshKey={subscriptionRefreshKey} renewalSuccess={paymentSuccess} />
-      {!paymentSuccess && (
-        <SubscriptionPaymentCard onSuccess={() => {
-          setSubscriptionRefreshKey((current) => current + 1);
-          setPaymentSuccess(true);
-        }} />
-      )}
-      {paymentSuccess && (
-        <View style={[{ backgroundColor: colors.surface, borderColor: colors.border }, styles.successContainer]}>
-          <Ionicons name="checkmark-circle" size={48} color={colors.accent} />
-          <Text style={[{ color: colors.accent }, styles.successTitle]}>{t("subscriptionSuccessTitle") || "Subscription successful!"}</Text>
-          <Text style={[{ color: colors.text }, styles.successMessage]}>{t("subscriptionSuccessMessage") || "Your subscription has been done successfully."}</Text>
-          <Pressable style={[{ backgroundColor: colors.accent }, styles.successButton]} onPress={() => setPaymentSuccess(false)}>
-            <Text style={[{ color: colors.background }, styles.successButtonText]}>{t("subscriptionMakeAnother") || "Make another payment"}</Text>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <IconWallpaper variant="artist" color={colors.accent} />
+      <ScrollView style={{ flex: 1, backgroundColor: "transparent" }} contentContainerStyle={{ padding: 16, paddingTop: topPadding }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+        <View style={styles.header}>
+          <Text style={[styles.title, { color: colors.accent }]}>{t("artistSpace") || "Artist"}</Text>
+          <Pressable
+            onPress={() => router.push("/(tabs)/profile")}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Open profile"
+          >
+            <Ionicons name="person-circle-outline" size={30} color={colors.accent} />
           </Pressable>
         </View>
-      )}
 
-      <MenuRow icon="add-circle-outline" label={t("addProduct")} onPress={() => router.push("/add-product")} colors={colors} />
-      <MenuRow icon="radio-outline" label={t("createStatus") || "Create status"} onPress={() => router.push("/create-status")} colors={colors} />
-      <MenuRow icon="images-outline" label={t("myProducts")} onPress={() => router.push("/my-products")} colors={colors} />
-      <MenuRow icon="bar-chart-outline" label={t("myAnalytics")} onPress={() => router.push("/artist-analytics")} colors={colors} />
-      <MenuRow icon="star-outline" label={t("spotlightApproval")} onPress={() => router.push("/artist-spotlight")} colors={colors} />
-      <MenuRow icon="clipboard-outline" label={t("openRequests")} onPress={() => router.push("/browse-commissions")} colors={colors} />
-      <MenuRow icon="brush-outline" label={t("editProfile")} onPress={() => router.push("/edit-artist-profile")} colors={colors} />
-    </ScrollView>
+        <SubscriptionCountdown refreshKey={subscriptionRefreshKey} renewalSuccess={paymentSuccess} />
+        {!paymentSuccess && (
+          <SubscriptionPaymentCard onSuccess={() => {
+            setSubscriptionRefreshKey((current) => current + 1);
+            setPaymentSuccess(true);
+          }} />
+        )}
+        {paymentSuccess && (
+          <View style={[{ backgroundColor: colors.surface, borderColor: colors.border }, styles.successContainer]}>
+            <Ionicons name="checkmark-circle" size={48} color={colors.accent} />
+            <Text style={[{ color: colors.accent }, styles.successTitle]}>{t("subscriptionSuccessTitle") || "Subscription successful!"}</Text>
+            <Text style={[{ color: colors.text }, styles.successMessage]}>{t("subscriptionSuccessMessage") || "Your subscription has been done successfully."}</Text>
+            <Pressable style={[{ backgroundColor: colors.accent }, styles.successButton]} onPress={() => setPaymentSuccess(false)}>
+              <Text style={[{ color: colors.background }, styles.successButtonText]}>{t("subscriptionMakeAnother") || "Make another payment"}</Text>
+            </Pressable>
+          </View>
+        )}
+
+        <MenuRow icon="add-circle-outline" label={t("addProduct")} onPress={() => router.push("/add-product")} colors={colors} />
+        <MenuRow icon="radio-outline" label={t("createStatus") || "Create status"} onPress={() => router.push("/create-status")} colors={colors} />
+        <MenuRow icon="images-outline" label={t("myProducts")} onPress={() => router.push("/my-products")} colors={colors} />
+        <MenuRow icon="bar-chart-outline" label={t("myAnalytics")} onPress={() => router.push("/artist-analytics")} colors={colors} />
+        <MenuRow icon="star-outline" label={t("spotlightApproval")} onPress={() => router.push("/artist-spotlight")} colors={colors} />
+        <MenuRow icon="clipboard-outline" label={t("openRequests")} onPress={() => router.push("/browse-commissions")} colors={colors} />
+        <MenuRow icon="brush-outline" label={t("editProfile")} onPress={() => router.push("/edit-artist-profile")} colors={colors} />
+      </ScrollView>
+    </View>
   );
 }
 

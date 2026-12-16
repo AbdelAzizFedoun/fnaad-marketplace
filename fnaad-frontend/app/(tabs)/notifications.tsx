@@ -7,6 +7,9 @@ import { useLanguage } from "../../context/LanguageContext";
 import { getNotifications, markNotificationRead, markNotificationsRead, deleteNotification, clearNotifications } from "../../services/api";
 import { publishAppDataRefresh } from "../../services/appRefresh";
 import ScreenHeader from "../../components/ScreenHeader";
+import IconWallpaper from "../../components/IconWallpaper";
+import AuthRequiredState from "../../components/AuthRequiredState";
+import { useAuth } from "../../context/AuthContext";
 
 type AppNotification = {
   id: number;
@@ -56,6 +59,7 @@ export default function NotificationsScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const { t } = useLanguage();
+  const { user } = useAuth();
   const styles = createStyles(colors);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [filter, setFilter] = useState<NotificationFilter>("all");
@@ -124,6 +128,7 @@ export default function NotificationsScreen() {
   }, [filteredNotifications, t]);
 
   const loadNotifications = useCallback(() => {
+    if (!user) return Promise.resolve();
     if (requestInFlight.current) return requestInFlight.current;
     const request = getNotifications()
       .then((res) => {
@@ -136,7 +141,7 @@ export default function NotificationsScreen() {
     });
     requestInFlight.current = trackedRequest;
     return trackedRequest;
-  }, []);
+  }, [user]);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
@@ -186,8 +191,10 @@ export default function NotificationsScreen() {
         clearInterval(interval);
         appStateSubscription.remove();
       };
-    }, [loadNotifications])
+    }, [loadNotifications, user])
   );
+
+  if (!user) return <View style={[styles.container, { backgroundColor: colors.background }]}><IconWallpaper variant="notifications" color={colors.accent} /><ScreenHeader title={t("Notifications") || "Notifications"} showProfileAction /><AuthRequiredState message="Sign in to view your notifications." /></View>;
 
   const openNotification = (notification: AppNotification) => {
     if (!notification.is_read) {
@@ -237,6 +244,7 @@ export default function NotificationsScreen() {
   if (error) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <IconWallpaper variant="notifications" color={colors.accent} />
         <ScreenHeader title={t("Notifications") || "Notifications"} showProfileAction />
         <ScrollView
           style={styles.notificationList}
@@ -257,6 +265,7 @@ export default function NotificationsScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <IconWallpaper variant="notifications" color={colors.accent} />
       <ScreenHeader title={t("Notifications") || "Notifications"} showProfileAction />
 
       {notifications.length ? (

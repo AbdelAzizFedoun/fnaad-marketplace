@@ -7,6 +7,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { useTheme } from "../../context/ThemeContext";
 import { useResponsiveLayout } from "../../hooks/useResponsiveLayout";
+import { formatArtistPresence } from "../../services/presence";
 import ScreenHeader from "../../components/ScreenHeader";
 import { Ionicons } from "@expo/vector-icons";
 import { shadow, RADIUS } from "../../components/shadow";
@@ -21,6 +22,7 @@ type ArtistProfile = {
   region_display: string;
   is_verified: boolean;
   is_online?: boolean;
+  last_seen?: string | null;
   product_count: number;
   follower_count: number;
   is_artist_of_week?: boolean;
@@ -57,7 +59,7 @@ function StudioVideo({ uri, style }: { uri: string; style: object }) {
 export default function ArtistProfileScreen() {
   const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
   const router = useRouter();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { colors } = useTheme();
   const { loggedIn } = useAuth();
   const layout = useResponsiveLayout();
@@ -113,6 +115,12 @@ export default function ArtistProfileScreen() {
   }
 
   const avatarUrl = resolveMediaUrl(artist.avatar || undefined);
+  const presence = formatArtistPresence({
+    isOnline: artist.is_online,
+    lastSeen: artist.last_seen,
+    language,
+    t,
+  });
   const storyCutoff = Date.now() - 24 * 60 * 60 * 1000;
   const currentStories = (artist.studio_photos || []).filter(
     (media) => media.created_at && new Date(media.created_at).getTime() >= storyCutoff
@@ -153,7 +161,19 @@ export default function ArtistProfileScreen() {
                 <Text style={styles.brandName}>{artist.brand_name}</Text>
                 {artist.is_verified && <Ionicons name="checkmark-circle" size={18} color="#5FA779" style={{ marginLeft: 6 }} />}
               </View>
-              {artist.is_online && <View style={styles.liveBadge}><View style={styles.liveDot} /><Text style={styles.liveText}>LIVE</Text></View>}
+              {presence ? (
+                presence.isOnline ? (
+                  <View style={styles.liveBadge}>
+                    <View style={styles.liveDot} />
+                    <Text style={styles.liveText}>{presence.detailLabel}</Text>
+                  </View>
+                ) : (
+                  <View style={styles.lastSeenBadge}>
+                    <Ionicons name="time-outline" size={12} color={colors.textMuted} />
+                    <Text style={styles.lastSeenText}>{presence.detailLabel}</Text>
+                  </View>
+                )
+              ) : null}
               <View style={styles.metaRow}>
                 <Ionicons name="location" size={14} color="#7D9ED9" />
                 <Text style={styles.region}> {artist.region_display}</Text>
@@ -254,6 +274,8 @@ function createStyles(
     liveBadge: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 5, marginTop: 6, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: "#173D2A" },
     liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: "#39D98A" },
     liveText: { color: "#79F2B4", fontSize: 10, fontWeight: "800", letterSpacing: 0.7 },
+    lastSeenBadge: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 5, marginTop: 6, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
+    lastSeenText: { color: colors.textMuted, fontSize: 11, fontWeight: "600" },
     brandName: { color: colors.accent, fontSize: 20, fontWeight: "800" },
     metaRow: { flexDirection: "row", alignItems: "center", marginTop: 6 },
     region: { color: "#7D9ED9", fontSize: 13, fontWeight: "500" },

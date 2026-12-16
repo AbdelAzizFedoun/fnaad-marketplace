@@ -5,7 +5,7 @@ type UserInfo = {
   id: number;
   username: string;
   email: string;
-  phone_number: string;
+  phone_number: string | null;
   profile_photo?: string | null;
   role: string;
   is_staff: boolean;

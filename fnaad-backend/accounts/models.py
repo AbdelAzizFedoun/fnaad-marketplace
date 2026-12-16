@@ -43,10 +43,10 @@ class User(AbstractUser):
     ]
 
     USERNAME_FIELD = "email"
-    REQUIRED_FIELDS = ["username", "phone_number"]
+    REQUIRED_FIELDS = ["username"]
 
     email = models.EmailField(unique=True)
-    phone_number = models.CharField(max_length=20, unique=True)
+    phone_number = models.CharField(max_length=20, unique=True, blank=True, null=True)
     profile_photo = models.ImageField(upload_to="users/profile_photos/", null=True, blank=True)
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default=ROLE_CUSTOMER)
     is_artist = models.BooleanField(default=False)
