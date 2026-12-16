@@ -183,7 +183,7 @@ export default function NotificationsScreen() {
       void loadNotifications();
       const interval = setInterval(() => {
         if (AppState.currentState === "active") void loadNotifications();
-      }, 30000);
+      }, 10000);
       const appStateSubscription = AppState.addEventListener("change", (state) => {
         if (state === "active") void loadNotifications();
       });

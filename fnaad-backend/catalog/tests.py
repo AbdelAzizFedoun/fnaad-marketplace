@@ -151,7 +151,14 @@ class CatalogPermissionTests(APITestCase):
     def authenticate(self, user):
         self.client.force_authenticate(user)
 
-    def test_customer_like_notifies_artist_once_and_unlike_does_not_notify(self):
+    @patch("accounts.push.send_web_push")
+    @patch("accounts.push.send_push_notification")
+    def test_customer_like_notifies_artist_once_and_unlike_does_not_notify(
+        self, send_push_notification, send_web_push
+    ):
+        self.artist.expo_push_token = "ExponentPushToken[test]"
+        self.artist.web_push_subscription = {"endpoint": "https://push.example.test"}
+        self.artist.save(update_fields=["expo_push_token", "web_push_subscription"])
         self.authenticate(self.customer)
 
         response = self.client.post(
@@ -167,6 +174,23 @@ class CatalogPermissionTests(APITestCase):
         self.assertEqual(notification.title, "New Like")
         self.assertEqual(notification.data["product_id"], self.product.id)
         self.assertIn(self.customer.username, notification.body)
+        expected_push_data = {
+            "type": "favorite",
+            "product_id": self.product.id,
+            "notification_id": notification.id,
+        }
+        send_push_notification.assert_called_once_with(
+            self.artist.expo_push_token,
+            notification.title,
+            notification.body,
+            expected_push_data,
+        )
+        send_web_push.assert_called_once_with(
+            self.artist.web_push_subscription,
+            notification.title,
+            notification.body,
+            expected_push_data,
+        )
 
         unlike_response = self.client.post(
             reverse("favorite-toggle"),
@@ -177,6 +201,8 @@ class CatalogPermissionTests(APITestCase):
         self.assertEqual(unlike_response.status_code, status.HTTP_200_OK)
         self.assertFalse(unlike_response.data["favorited"])
         self.assertEqual(Notification.objects.filter(user=self.artist).count(), 1)
+        send_push_notification.assert_called_once()
+        send_web_push.assert_called_once()
 
     def test_artist_liking_own_product_does_not_notify_themself(self):
         self.authenticate(self.artist)
@@ -190,7 +216,12 @@ class CatalogPermissionTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertFalse(Notification.objects.filter(user=self.artist).exists())
 
-    def test_product_comment_notifies_artist(self):
+    @patch("accounts.push.send_web_push")
+    @patch("accounts.push.send_push_notification")
+    def test_product_comment_notifies_artist(self, send_push_notification, send_web_push):
+        self.artist.expo_push_token = "ExponentPushToken[test]"
+        self.artist.web_push_subscription = {"endpoint": "https://push.example.test"}
+        self.artist.save(update_fields=["expo_push_token", "web_push_subscription"])
         self.authenticate(self.customer)
 
         response = self.client.post(
@@ -204,6 +235,24 @@ class CatalogPermissionTests(APITestCase):
         self.assertEqual(notification.data["product_id"], self.product.id)
         self.assertIn(self.customer.username, notification.body)
         self.assertIn(self.product.title, notification.body)
+        expected_push_data = {
+            "type": "comment",
+            "product_id": self.product.id,
+            "comment": True,
+            "notification_id": notification.id,
+        }
+        send_push_notification.assert_called_once_with(
+            self.artist.expo_push_token,
+            notification.title,
+            notification.body,
+            expected_push_data,
+        )
+        send_web_push.assert_called_once_with(
+            self.artist.web_push_subscription,
+            notification.title,
+            notification.body,
+            expected_push_data,
+        )
 
     def test_follow_notification_includes_follower_and_opens_limited_profile(self):
         self.authenticate(self.customer)

@@ -61,8 +61,13 @@ def create_notification(user, title, body, notification_type, data=None):
     notification = Notification.objects.create(
         user=user, title=title, body=body, notification_type=notification_type, data=data or {}
     )
+    push_data = {
+        **(data or {}),
+        "type": notification_type,
+        "notification_id": notification.id,
+    }
     if user and getattr(user, "expo_push_token", None):
-        send_push_notification(user.expo_push_token, title, body, {"type": notification_type, **(data or {})})
+        send_push_notification(user.expo_push_token, title, body, push_data)
     if user and getattr(user, "web_push_subscription", None):
-        send_web_push(user.web_push_subscription, title, body, {"type": notification_type, **(data or {})})
+        send_web_push(user.web_push_subscription, title, body, push_data)
     return notification
