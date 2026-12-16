@@ -2356,6 +2356,40 @@ class PublicArtistListView(generics.ListAPIView):
         )[:limit]
 
 
+class ArtistCallBackdropView(drf_views.APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request, artist_id):
+        artist = get_object_or_404(
+            ArtistProfile.objects.filter(
+                is_suspended=False,
+                user__is_active=True,
+                user__is_paused=False,
+            ),
+            pk=artist_id,
+        )
+        now = timezone.now()
+        product_image = (
+            ProductImage.objects.filter(
+                product__artist=artist,
+                product__status=Product.STATUS_APPROVED,
+                product__is_public_visible=True,
+            )
+            .filter(
+                models.Q(product__public_visibility_expires_at__isnull=True)
+                | models.Q(product__public_visibility_expires_at__gte=now)
+            )
+            .filter(models.Q(thumbnail__gt="") | models.Q(image__gt=""))
+            .order_by("-product__created_at", "-is_primary", "order", "id")
+            .first()
+        )
+        if product_image is None:
+            return Response({"image": None})
+
+        image_data = ProductImageSerializer(product_image, context={"request": request}).data
+        return Response({"image": image_data["thumbnail"] or image_data["image"]})
+
+
 class ArtistProfileDetailView(generics.RetrieveAPIView):
     """
     Public artist profile — shows only public info.

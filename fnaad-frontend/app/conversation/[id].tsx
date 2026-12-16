@@ -6,7 +6,7 @@ import * as Location from "expo-location";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import * as Clipboard from "expo-clipboard";
-import { getConversationDetail, getMyConversations, sendMessage, sendLocationMessage, sendImageMessage, sendDocumentMessage, sendAudioMessage, toggleMessageReaction, updateConversationStatus, markConversationRead, reportConversation, getReviewableConversations, createReview, resolveMediaUrl, deleteConversationMessages, resumeConversation, editMessage, forwardMessage, setConversationTyping, blockConversation, pinConversationMessage, unpinConversationMessage } from "../../services/api";
+import { getConversationDetail, getMyConversations, getArtistCallBackdrop, sendMessage, sendLocationMessage, sendImageMessage, sendDocumentMessage, sendAudioMessage, toggleMessageReaction, updateConversationStatus, markConversationRead, reportConversation, getReviewableConversations, createReview, resolveMediaUrl, deleteConversationMessages, resumeConversation, editMessage, forwardMessage, setConversationTyping, blockConversation, pinConversationMessage, unpinConversationMessage } from "../../services/api";
 import { useAuth } from "../../context/AuthContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { useTheme } from "../../context/ThemeContext";
@@ -920,6 +920,7 @@ export default function ConversationScreen() {
   const router = useRouter();
   const voiceCall = useVoiceCall(Number(id), user?.id);
   const autoCallStartedRef = useRef(false);
+  const [remoteCallArtwork, setRemoteCallArtwork] = useState<string | null>(null);
 
   useEffect(() => {
     if (autoCall !== "1" || autoCallStartedRef.current || !conversation || !user || !isOnline) return;
@@ -940,6 +941,30 @@ export default function ConversationScreen() {
 
   const isCustomer = conversation?.customer_username === user?.username;
   const isArtist = user?.is_artist && !isCustomer;
+  const callVisible = voiceCall.phase !== "idle";
+
+  useEffect(() => {
+    if (!callVisible || !isCustomer || !conversation?.artist_id) {
+      setRemoteCallArtwork(null);
+      return;
+    }
+
+    let active = true;
+    getArtistCallBackdrop(conversation.artist_id)
+      .then((response) => {
+        if (active) {
+          setRemoteCallArtwork(resolveMediaUrl(response.data.image || undefined) || null);
+        }
+      })
+      .catch((error) => {
+        console.warn("Could not load public artwork for the call background:", error.response?.data || error.message);
+        if (active) setRemoteCallArtwork(null);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [callVisible, isCustomer, conversation?.artist_id]);
 
   const loadConversation = () => {
     return getConversationDetail(Number(id))
@@ -2726,6 +2751,7 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
         phase={voiceCall.phase}
         remoteName={isCustomer ? conversation?.artist_name || "" : conversation?.customer_username || ""}
         remoteAvatar={isCustomer ? conversation?.artist_avatar : conversation?.contact?.customer.profile_photo}
+        remoteArtwork={remoteCallArtwork}
         remoteStream={voiceCall.remoteStream}
         muted={voiceCall.muted}
         elapsedSeconds={voiceCall.elapsedSeconds}

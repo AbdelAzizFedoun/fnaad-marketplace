@@ -370,6 +370,35 @@ class CatalogPermissionTests(APITestCase):
         response = self.client.get(reverse("product-detail", args=[self.pending_product.id]))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
+    def test_call_backdrop_uses_latest_approved_public_artwork(self):
+        self.product.is_public_visible = True
+        self.product.save(update_fields=["is_public_visible"])
+        public_image = ProductImage.objects.create(
+            product=self.product,
+            image="products/public-artwork.png",
+            thumbnail="products/thumbnails/public-artwork.webp",
+            is_primary=True,
+        )
+        hidden_product = Product.objects.create(
+            artist=self.artist_profile,
+            title="Hidden artwork",
+            price_xaf=9000,
+            status=Product.STATUS_APPROVED,
+            is_public_visible=False,
+        )
+        ProductImage.objects.create(
+            product=hidden_product,
+            image="products/hidden-artwork.png",
+            is_primary=True,
+        )
+
+        response = self.client.get(
+            reverse("artist-call-backdrop", args=[self.artist_profile.id])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.data["image"].endswith(public_image.thumbnail.url))
+
     def test_legacy_customer_with_artist_profile_still_cannot_act_as_artist(self):
         legacy_profile = ArtistProfile.objects.create(
             user=self.customer,

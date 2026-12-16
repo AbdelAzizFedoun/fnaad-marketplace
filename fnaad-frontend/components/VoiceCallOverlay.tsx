@@ -4,6 +4,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import VoiceCallAudio from "./VoiceCallAudio";
 import Image from "./MediaImage";
+import IconWallpaper from "./IconWallpaper";
+import { useTheme } from "../context/ThemeContext";
 import { setAudioModeAsync } from "expo-audio";
 
 type CallPhase = "idle" | "incoming" | "outgoing" | "connecting" | "connected" | "ended" | "error";
@@ -12,6 +14,7 @@ type Props = {
   phase: CallPhase;
   remoteName: string;
   remoteAvatar?: string | null;
+  remoteArtwork?: string | null;
   remoteStream: any;
   muted: boolean;
   elapsedSeconds: number;
@@ -35,6 +38,7 @@ export default function VoiceCallOverlay({
   phase,
   remoteName,
   remoteAvatar,
+  remoteArtwork,
   remoteStream,
   muted,
   elapsedSeconds,
@@ -48,6 +52,7 @@ export default function VoiceCallOverlay({
   onDismiss,
 }: Props) {
   const { width } = useWindowDimensions();
+  const { mode } = useTheme();
   const visible = phase !== "idle";
   const terminal = phase === "ended" || phase === "error";
   const serverFailure = phase === "error" && /status code 5\d{2}/i.test(error);
@@ -109,6 +114,31 @@ export default function VoiceCallOverlay({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={phase === "incoming" ? onDecline : onEnd}>
       <View style={[styles.backdrop, { backgroundColor: colors.background }]}>
+        {remoteArtwork ? (
+          <>
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <Image
+                source={{ uri: remoteArtwork }}
+                resizeMode="cover"
+                blurRadius={18}
+                style={[
+                  StyleSheet.absoluteFill,
+                  styles.artworkWallpaper,
+                  mode === "light" && styles.lightArtworkWallpaper,
+                ]}
+              />
+            </View>
+            <View
+              pointerEvents="none"
+              style={[
+                StyleSheet.absoluteFill,
+                mode === "light" ? styles.lightWallpaperShade : styles.wallpaperShade,
+              ]}
+            />
+          </>
+        ) : (
+          <IconWallpaper variant="calls" color={colors.accent} />
+        )}
         {remoteStream && <VoiceCallAudio stream={remoteStream} accessibilityLabel={t("voiceCallRemoteAudio")} />}
         <SafeAreaView style={styles.safeArea}>
           <View style={styles.topBar}>
@@ -235,6 +265,10 @@ function CallButton({
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1 },
+  artworkWallpaper: { opacity: 0.62 },
+  lightArtworkWallpaper: { opacity: 0.3 },
+  wallpaperShade: { backgroundColor: "rgba(10, 14, 13, 0.56)" },
+  lightWallpaperShade: { backgroundColor: "rgba(255, 255, 255, 0.74)" },
   safeArea: { flex: 1 },
   topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18, paddingVertical: 10 },
   topBarTitle: { flexDirection: "row", alignItems: "center", gap: 8 },

@@ -620,6 +620,9 @@ export const verifyArtist = (artistId: number, isVerified: boolean) =>
 
 export const getArtistProfile = (artistId: number) => api.get(`/catalog/artists/${artistId}/`);
 
+export const getArtistCallBackdrop = (artistId: number) =>
+  api.get<{ image: string | null }>(`/catalog/artists/${artistId}/call-backdrop/`);
+
 export const getArtistProducts = (artistId: number) =>
   api.get(`/catalog/artists/${artistId}/products/`);
 export const getArtistFollowStatus = (artistId: number) => api.get(`/catalog/artists/${artistId}/follow/`);
