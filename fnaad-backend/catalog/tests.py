@@ -23,7 +23,7 @@ from accounts.models import (
 from billing.models import Subscription
 from social.models import Comment
 from .studio_media import probe_video_duration
-from .models import Conversation, CreationEvidence, Favorite, Message, Product, ProductImage, Review, SpotlightFeature, UserReport, VoiceCall
+from .models import Conversation, CreationEvidence, Favorite, Message, Product, ProductImage, Review, SiteSettings, SpotlightFeature, UserReport, VoiceCall
 from .serializers import ProductImageSerializer
 
 
@@ -391,6 +391,99 @@ class CatalogPermissionTests(APITestCase):
                 self.assertEqual(mimetypes.guess_type(saved_image.thumbnail.name)[0], "image/webp")
                 self.assertTrue(response.data["image"].endswith(saved_image.image.url))
                 self.assertTrue(response.data["thumbnail"].endswith(saved_image.thumbnail.url))
+
+    def test_published_artwork_creates_a_story_and_expired_subscription_hides_it(self):
+        settings = SiteSettings.get_solo()
+        settings.require_product_approval = False
+        settings.block_near_duplicates = False
+        settings.save(update_fields=["require_product_approval", "block_near_duplicates"])
+        self.authenticate(self.artist)
+
+        product_response = self.client.post(
+            reverse("product-create"),
+            {"title": "New public artwork", "description": "Fresh work", "price_xaf": 5000},
+            format="json",
+        )
+        self.assertEqual(product_response.status_code, status.HTTP_201_CREATED)
+        product = Product.objects.get(pk=product_response.data["id"])
+        self.assertEqual(product.status, Product.STATUS_APPROVED)
+
+        image = SimpleUploadedFile(
+            "published-artwork.gif",
+            base64.b64decode("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="),
+            content_type="image/gif",
+        )
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                upload_response = self.client.post(
+                    reverse("product-image-upload", args=[product.id]),
+                    {"image": image, "is_primary": "true", "order": "0"},
+                    format="multipart",
+                )
+                self.assertEqual(upload_response.status_code, status.HTTP_201_CREATED)
+
+                story = ArtistStudioPhoto.objects.get(product=product)
+                stories_response = self.client.get(reverse("artist-stories"))
+                self.assertEqual(stories_response.status_code, status.HTTP_200_OK)
+                story_data = next(
+                    item for item in stories_response.data["results"] if item["id"] == story.id
+                )
+                self.assertEqual(story_data["product_id"], product.id)
+                self.assertEqual(story_data["product_title"], product.title)
+                self.assertEqual(story_data["media_type"], "image")
+                self.assertTrue(story_data["image"])
+
+                subscription = Subscription.objects.get(artist=self.artist_profile)
+                subscription.trial_end_date = timezone.now() - timedelta(days=1)
+                subscription.save(update_fields=["trial_end_date"])
+                hidden_stories_response = self.client.get(reverse("artist-stories"))
+                hidden_story_ids = {
+                    item["id"] for item in hidden_stories_response.data["results"]
+                }
+                self.assertNotIn(story.id, hidden_story_ids)
+
+    def test_pending_artwork_gets_a_story_only_after_approval(self):
+        settings = SiteSettings.get_solo()
+        settings.block_near_duplicates = False
+        settings.save(update_fields=["block_near_duplicates"])
+        self.authenticate(self.artist)
+        image = SimpleUploadedFile(
+            "pending-artwork.gif",
+            base64.b64decode("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="),
+            content_type="image/gif",
+        )
+
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                upload_response = self.client.post(
+                    reverse("product-image-upload", args=[self.pending_product.id]),
+                    {"image": image, "is_primary": "true", "order": "0"},
+                    format="multipart",
+                )
+                self.assertEqual(upload_response.status_code, status.HTTP_201_CREATED)
+                self.assertFalse(
+                    ArtistStudioPhoto.objects.filter(product=self.pending_product).exists()
+                )
+
+                self.authenticate(self.staff)
+                approval_response = self.client.patch(
+                    reverse("product-approve", args=[self.pending_product.id]),
+                    {"status": Product.STATUS_APPROVED},
+                    format="json",
+                )
+                self.assertEqual(approval_response.status_code, status.HTTP_200_OK)
+                story = ArtistStudioPhoto.objects.get(product=self.pending_product)
+
+                self.client.patch(
+                    reverse("product-approve", args=[self.pending_product.id]),
+                    {"status": Product.STATUS_APPROVED},
+                    format="json",
+                )
+                self.assertEqual(
+                    ArtistStudioPhoto.objects.filter(product=self.pending_product).count(),
+                    1,
+                )
+                self.assertEqual(story.author_id, self.artist.id)
 
     def test_conversation_participant_can_start_voice_call(self):
         conversation = Conversation.objects.create(

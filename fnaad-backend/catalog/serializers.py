@@ -708,6 +708,9 @@ class ArtistStorySerializer(serializers.ModelSerializer):
     artist_id = serializers.SerializerMethodField()
     artist_name = serializers.SerializerMethodField()
     artist_avatar = serializers.SerializerMethodField()
+    product_id = serializers.SerializerMethodField()
+    product_title = serializers.SerializerMethodField()
+    product_price_xaf = serializers.SerializerMethodField()
     image = serializers.SerializerMethodField()
     video = serializers.SerializerMethodField()
     media_type = serializers.SerializerMethodField()
@@ -722,6 +725,7 @@ class ArtistStorySerializer(serializers.ModelSerializer):
         fields = [
             "id", "author_id", "author_name", "author_avatar", "author_artist_id",
             "artist_id", "artist_name", "artist_avatar",
+            "product_id", "product_title", "product_price_xaf",
             "image", "video", "media_type", "duration_seconds",
             "caption", "background_color", "created_at", "like_count", "comments_count",
             "liked_by_me", "reshared_from",
@@ -759,8 +763,29 @@ class ArtistStorySerializer(serializers.ModelSerializer):
         source = self._source_story(obj)
         return self._media_url(source.artist.avatar) if source.artist_id else None
 
+    def get_product_id(self, obj):
+        return self._source_story(obj).product_id
+
+    def get_product_title(self, obj):
+        source = self._source_story(obj)
+        return source.product.title if source.product_id else None
+
+    def get_product_price_xaf(self, obj):
+        source = self._source_story(obj)
+        return source.product.price_xaf if source.product_id else None
+
+    def _product_image(self, source):
+        if not source.product_id:
+            return None
+        images = list(source.product.images.all())
+        return next((image for image in images if image.is_primary), None) or (images[0] if images else None)
+
     def get_image(self, obj):
-        return self._media_url(self._source_story(obj).image)
+        source = self._source_story(obj)
+        product_image = self._product_image(source)
+        if product_image:
+            return ProductImageSerializer(context=self.context)._media_url(product_image.image)
+        return self._media_url(source.image)
 
     def get_video(self, obj):
         return self._media_url(self._source_story(obj).video)
@@ -769,7 +794,7 @@ class ArtistStorySerializer(serializers.ModelSerializer):
         source = self._source_story(obj)
         if source.video:
             return "video"
-        if source.image:
+        if source.image or source.product_id:
             return "image"
         return "text"
 

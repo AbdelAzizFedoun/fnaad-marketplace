@@ -156,6 +156,13 @@ class ArtistStudioPhoto(models.Model):
         null=True,
         blank=True,
     )
+    product = models.OneToOneField(
+        "catalog.Product",
+        on_delete=models.CASCADE,
+        related_name="artwork_story",
+        null=True,
+        blank=True,
+    )
     image = models.ImageField(upload_to="artists/studio/", null=True, blank=True)
     video = models.FileField(storage=studio_video_storage, upload_to="artists/studio/videos/", blank=True)
     duration_seconds = models.PositiveSmallIntegerField(null=True, blank=True)
@@ -177,6 +184,7 @@ class ArtistStudioPhoto(models.Model):
                     | models.Q(image="", video__gt="", reshared_story__isnull=True)
                     | models.Q(image="", video="", caption__gt="", reshared_story__isnull=True)
                     | models.Q(image="", video="", reshared_story__isnull=False)
+                    | models.Q(image="", video="", reshared_story__isnull=True, product__isnull=False)
                 ),
                 name="studio_media_exactly_one_file",
             ),

@@ -54,6 +54,9 @@ export type ArtistStory = {
   artist_id: number | null;
   artist_name: string | null;
   artist_avatar: string | null;
+  product_id?: number | null;
+  product_title?: string | null;
+  product_price_xaf?: number | null;
   image: string | null;
   video: string | null;
   media_type: "image" | "video" | "text";

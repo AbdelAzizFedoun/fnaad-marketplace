@@ -126,6 +126,7 @@ def get_artist_profile_for_user(user):
 
 
 def public_story_queryset():
+    now = timezone.now()
     queryset = ArtistStudioPhoto.objects.filter(
         author__is_active=True,
         author__is_paused=False,
@@ -138,6 +139,8 @@ def public_story_queryset():
         )
     )
     return queryset.filter(
+        _public_story_product_filter("product", now),
+    ).filter(
         models.Q(reshared_story__isnull=True)
         | (
             models.Q(
@@ -152,8 +155,51 @@ def public_story_queryset():
                     reshared_story__artist__user__is_paused=False,
                 )
             )
+            & _public_story_product_filter("reshared_story__product", now)
         )
     )
+
+
+def _public_story_product_filter(path, now):
+    prefix = f"{path}__"
+    return models.Q(**{f"{prefix}isnull": True}) | (
+        models.Q(
+            **{
+                f"{prefix}status": Product.STATUS_APPROVED,
+                f"{prefix}is_public_visible": True,
+            }
+        )
+        & (
+            models.Q(**{f"{prefix}public_visibility_expires_at__isnull": True})
+            | models.Q(**{f"{prefix}public_visibility_expires_at__gte": now})
+        )
+        & public_artist_subscription_filter(now, prefix=f"{prefix}artist__")
+    )
+
+
+def _ensure_public_artwork_story(product):
+    now = timezone.now()
+    is_public = Product.objects.filter(
+        pk=product.pk,
+        status=Product.STATUS_APPROVED,
+        is_public_visible=True,
+    ).filter(
+        models.Q(public_visibility_expires_at__isnull=True)
+        | models.Q(public_visibility_expires_at__gte=now)
+    ).filter(
+        public_artist_subscription_filter(now)
+    ).exists()
+    if not is_public or not ProductImage.objects.filter(product_id=product.pk, image__gt="").exists():
+        return None
+
+    story, _ = ArtistStudioPhoto.objects.get_or_create(
+        product_id=product.pk,
+        defaults={
+            "artist_id": product.artist_id,
+            "author_id": product.artist.user_id,
+        },
+    )
+    return story
 
 
 def story_video_duration(video):
@@ -506,6 +552,7 @@ class ProductCreateView(generics.CreateAPIView):
             is_public_visible=(initial_status == Product.STATUS_APPROVED),
             approved_at=now if initial_status == Product.STATUS_APPROVED else None,
         )
+        _ensure_public_artwork_story(serializer.instance)
 
         if initial_status == Product.STATUS_APPROVED:
             try:
@@ -575,6 +622,8 @@ class ProductApproveView(generics.UpdateAPIView):
             title, body = "Artwork rejected", f"\"{product.title}\" was not approved."
 
         product.save(update_fields=["status", "is_public_visible", "approved_at", "flagged_as_copy", "copy_of", "copy_confidence", "rejection_reason"])
+        if new_status == Product.STATUS_APPROVED:
+            _ensure_public_artwork_story(product)
 
         create_notification(
             product.artist.user, title, body, "product_status",
@@ -708,6 +757,8 @@ class ProductImageUploadView(generics.CreateAPIView):
                         pass
         except Exception:
             pass
+
+        _ensure_public_artwork_story(product)
 
 
 class CreationEvidenceUploadView(generics.CreateAPIView):
@@ -1632,6 +1683,7 @@ class MyArtistStudioPhotoListCreateView(generics.ListCreateAPIView):
         return ArtistStudioPhoto.objects.filter(
             artist=artist_profile,
             reshared_story__isnull=True,
+            product__isnull=True,
         )
 
     def perform_create(self, serializer):
@@ -1686,14 +1738,16 @@ class ArtistStoryListView(generics.ListCreateAPIView):
         ).select_related(
             "author",
             "artist",
+            "product",
             "reshared_story__author",
             "reshared_story__artist",
+            "reshared_story__product",
         ).annotate(
             # Correlated counts avoid joining likes and comments together,
             # which can multiply rows and make this home-screen endpoint slow.
             like_count=Coalesce(Subquery(like_counts, output_field=models.IntegerField()), 0),
             comments_count=Coalesce(Subquery(comment_counts, output_field=models.IntegerField()), 0),
-        )
+        ).prefetch_related("product__images", "reshared_story__product__images")
         if self.request.user.is_authenticated:
             queryset = queryset.annotate(
                 _liked_by_request_user=Exists(
@@ -1739,8 +1793,13 @@ class ArtistStoryShareView(drf_views.APIView):
             ).select_related(
                 "author",
                 "artist",
+                "product",
                 "reshared_story__author",
                 "reshared_story__artist",
+                "reshared_story__product",
+            ).prefetch_related(
+                "product__images",
+                "reshared_story__product__images",
             ),
             pk=pk,
         )

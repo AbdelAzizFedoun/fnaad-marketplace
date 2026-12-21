@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -24,9 +24,50 @@ function StoryVideo({ uri }: { uri: string }) {
     videoPlayer.loop = true;
     videoPlayer.muted = true;
     videoPlayer.volume = 0;
-    videoPlayer.play();
   });
-  return <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />;
+  const [isPlaying, setIsPlaying] = useState(false);
+
+  useEffect(() => {
+    const statusSubscription = player.addListener("statusChange", ({ status }) => {
+      if (status === "readyToPlay") player.play();
+    });
+    const playingSubscription = player.addListener("playingChange", ({ isPlaying: playing }) => {
+      setIsPlaying(playing);
+    });
+    player.play();
+    return () => {
+      statusSubscription.remove();
+      playingSubscription.remove();
+      player.pause();
+    };
+  }, [player]);
+
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />
+      {!isPlaying ? (
+        <Pressable
+          style={{
+            position: "absolute",
+            zIndex: 3,
+            top: "45%",
+            alignSelf: "center",
+            width: 64,
+            height: 64,
+            borderRadius: 32,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: "rgba(0,0,0,0.55)",
+          }}
+          onPress={() => player.play()}
+          accessibilityRole="button"
+          accessibilityLabel="Play story video"
+        >
+          <Ionicons name="play" size={30} color="#FFFFFF" />
+        </Pressable>
+      ) : null}
+    </View>
+  );
 }
 
 function formatStoryAge(value: string, t: (key: string, params?: Record<string, string>) => string) {
@@ -52,6 +93,7 @@ type StoryViewerModalProps = {
   storyCommentText: string;
   storyCommentSending: boolean;
   storyLikeSaving: boolean;
+  storyActionSaving: boolean;
   storyActionError: string;
   colors: ReturnType<typeof useTheme>["colors"];
   layout: ReturnType<typeof useResponsiveLayout>;
@@ -65,11 +107,12 @@ type StoryViewerModalProps = {
   onSubmitComment: () => void;
   onShare: () => void;
   onReshare: () => void;
-  onReport: () => void;
+  onReport: (reason: string) => void;
   onDelete: () => void;
   isStoryOwner: boolean;
   canReshare: boolean;
   onVisitArtist: (artistId: number) => void;
+  onVisitArtwork: (productId: number) => void;
 };
 
 /**
@@ -87,6 +130,7 @@ export function StoryViewerModal({
   storyCommentText,
   storyCommentSending,
   storyLikeSaving,
+  storyActionSaving,
   storyActionError,
   colors,
   layout,
@@ -105,8 +149,14 @@ export function StoryViewerModal({
   isStoryOwner,
   canReshare,
   onVisitArtist,
+  onVisitArtwork,
 }: StoryViewerModalProps) {
   const styles = useMemo(() => createStyles(colors, layout), [colors, layout]);
+  const [actionDialog, setActionDialog] = useState<"report" | "delete" | null>(null);
+
+  useEffect(() => {
+    setActionDialog(null);
+  }, [activeStory?.id, visible]);
 
   // Auto-advance photo and text stories after 6 seconds unless the viewer is
   // reading or writing comments.
@@ -179,7 +229,9 @@ export function StoryViewerModal({
             </View>
 
             <View style={styles.bottomOverlay} pointerEvents="box-none">
-              {activeStory.caption ? <Text style={styles.caption}>{activeStory.caption}</Text> : null}
+              {activeStory.caption || activeStory.product_title ? (
+                <Text style={styles.caption}>{activeStory.caption || activeStory.product_title}</Text>
+              ) : null}
               {activeStory.reshared_from ? (
                 <Text style={styles.attribution}>
                   {t("storySharedFrom", { author: activeStory.reshared_from.author_name })}
@@ -226,7 +278,8 @@ export function StoryViewerModal({
                 {!isStoryOwner ? (
                   <Pressable
                     style={styles.actionButton}
-                    onPress={onReport}
+                    onPress={() => setActionDialog("report")}
+                    disabled={storyActionSaving}
                     accessibilityRole="button"
                     accessibilityLabel={t("storyReport")}
                   >
@@ -235,7 +288,8 @@ export function StoryViewerModal({
                 ) : (
                   <Pressable
                     style={styles.actionButton}
-                    onPress={onDelete}
+                    onPress={() => setActionDialog("delete")}
+                    disabled={storyActionSaving}
                     accessibilityRole="button"
                     accessibilityLabel={t("storyDelete")}
                   >
@@ -246,7 +300,16 @@ export function StoryViewerModal({
 
               {storyActionError ? <Text style={styles.actionError}>{storyActionError}</Text> : null}
 
-              {activeStory.artist_id ? (
+              {activeStory.product_id ? (
+                <Pressable
+                  style={styles.shopButton}
+                  onPress={() => onVisitArtwork(activeStory.product_id!)}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.shopText}>{t("viewArtwork")}</Text>
+                  <Ionicons name="arrow-forward" size={16} color={colors.accentText} />
+                </Pressable>
+              ) : activeStory.artist_id ? (
                 <Pressable
                   style={styles.shopButton}
                   onPress={() => onVisitArtist(activeStory.artist_id!)}
@@ -299,6 +362,61 @@ export function StoryViewerModal({
                   </View>
                 </View>
               ) : null}
+            </View>
+          </View>
+        ) : null}
+        {actionDialog && activeStory ? (
+          <View style={styles.dialogBackdrop}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setActionDialog(null)} />
+            <View style={styles.actionDialog}>
+              <Text style={styles.dialogTitle}>
+                {actionDialog === "report" ? t("storyReport") : t("storyDelete")}
+              </Text>
+              {actionDialog === "delete" ? (
+                <Text style={styles.dialogMessage}>{t("storyDeleteConfirm")}</Text>
+              ) : null}
+              {actionDialog === "report" ? (
+                <>
+                  {[t("storyReportSpam"), t("storyReportInappropriate"), t("storyReportCopyright")].map((reason) => (
+                    <Pressable
+                      key={reason}
+                      style={styles.dialogOption}
+                      disabled={storyActionSaving}
+                      onPress={() => {
+                        setActionDialog(null);
+                        onReport(reason);
+                      }}
+                    >
+                      <Text style={styles.dialogOptionText}>{reason}</Text>
+                    </Pressable>
+                  ))}
+                  <Pressable style={styles.dialogCancel} onPress={() => setActionDialog(null)}>
+                    <Text style={styles.dialogCancelText}>{t("cancel")}</Text>
+                  </Pressable>
+                </>
+              ) : (
+                <View style={styles.dialogButtons}>
+                  <Pressable
+                    style={styles.dialogCancel}
+                    disabled={storyActionSaving}
+                    onPress={() => setActionDialog(null)}
+                  >
+                    <Text style={styles.dialogCancelText}>{t("cancel")}</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.dialogDelete}
+                    disabled={storyActionSaving}
+                    onPress={() => {
+                      setActionDialog(null);
+                      onDelete();
+                    }}
+                  >
+                    {storyActionSaving
+                      ? <ActivityIndicator size="small" color="#FFFFFF" />
+                      : <Text style={styles.dialogDeleteText}>{t("storyDelete")}</Text>}
+                  </Pressable>
+                </View>
+              )}
             </View>
           </View>
         ) : null}
@@ -358,5 +476,30 @@ function createStyles(
     commentsEmpty: { color: "rgba(255,255,255,0.8)", fontSize: 12, paddingVertical: 4 },
     commentComposer: { minHeight: 42, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 10, borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", borderRadius: 22 },
     commentInput: { flex: 1, color: "#FFFFFF", fontSize: 13, paddingVertical: 8 },
+    dialogBackdrop: {
+      ...StyleSheet.absoluteFill,
+      zIndex: 5,
+      alignItems: "center",
+      justifyContent: "center",
+      padding: 20,
+      backgroundColor: "rgba(0,0,0,0.65)",
+    },
+    actionDialog: {
+      width: "100%",
+      maxWidth: 360,
+      padding: 18,
+      borderRadius: 16,
+      gap: 10,
+      backgroundColor: colors.surface,
+    },
+    dialogTitle: { color: colors.text, fontSize: 17, fontWeight: "800" },
+    dialogMessage: { color: colors.textMuted, fontSize: 14, lineHeight: 20 },
+    dialogOption: { minHeight: 42, justifyContent: "center", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+    dialogOptionText: { color: colors.text, fontSize: 14 },
+    dialogButtons: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 6 },
+    dialogCancel: { minHeight: 40, justifyContent: "center", alignItems: "center", paddingHorizontal: 12 },
+    dialogCancelText: { color: colors.textMuted, fontSize: 14, fontWeight: "700" },
+    dialogDelete: { minHeight: 40, minWidth: 88, justifyContent: "center", alignItems: "center", paddingHorizontal: 14, borderRadius: 10, backgroundColor: "#C43838" },
+    dialogDeleteText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
   });
 }

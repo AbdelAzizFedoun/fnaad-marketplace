@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Image as NativeImage,
   type LayoutChangeEvent,
@@ -166,6 +165,7 @@ export default function GalleryScreen() {
   const [storyCommentText, setStoryCommentText] = useState("");
   const [storyCommentSending, setStoryCommentSending] = useState(false);
   const [storyLikeSaving, setStoryLikeSaving] = useState(false);
+  const [storyActionSaving, setStoryActionSaving] = useState(false);
   const [storyActionError, setStoryActionError] = useState("");
 
   // Tick once per minute rather than once per second so Home never re-renders on every second.
@@ -706,48 +706,36 @@ export default function GalleryScreen() {
   };
 
   const submitStoryReport = async (reason: string) => {
-    if (!activeStory) return;
+    if (!activeStory || storyActionSaving) return;
     if (!loggedIn) {
       router.push("/login");
       return;
     }
+    setStoryActionSaving(true);
+    setStoryActionError("");
     try {
       await reportStory(activeStory.id, reason);
       setStoryActionError(t("storyReported"));
     } catch (error: any) {
       setStoryActionError(error?.response?.data?.detail || t("storyReportFailed"));
+    } finally {
+      setStoryActionSaving(false);
     }
   };
 
-  const promptStoryReport = () => {
-    if (!activeStory) return;
-    Alert.alert(t("storyReport"), undefined, [
-      { text: t("storyReportSpam"), onPress: () => void submitStoryReport(t("storyReportSpam")) },
-      { text: t("storyReportInappropriate"), onPress: () => void submitStoryReport(t("storyReportInappropriate")) },
-      { text: t("storyReportCopyright"), onPress: () => void submitStoryReport(t("storyReportCopyright")) },
-      { text: t("cancel"), style: "cancel" },
-    ]);
-  };
-
-  const deleteActiveStory = () => {
-    if (!activeStory) return;
-    Alert.alert(t("storyDelete"), t("storyDeleteConfirm"), [
-      { text: t("cancel"), style: "cancel" },
-      {
-        text: t("storyDelete"),
-        style: "destructive",
-        onPress: () => {
-          void deleteStory(activeStory.id)
-            .then(() => {
-              setStories((current) => current.filter((story) => story.id !== activeStory.id));
-              setActiveStoryAuthorId(null);
-            })
-            .catch((error) => {
-              setStoryActionError(error?.response?.data?.detail || t("storyDeleteFailed"));
-            });
-        },
-      },
-    ]);
+  const deleteActiveStory = async () => {
+    if (!activeStory || storyActionSaving) return;
+    setStoryActionSaving(true);
+    setStoryActionError("");
+    try {
+      await deleteStory(activeStory.id);
+      setStories((current) => current.filter((story) => story.id !== activeStory.id));
+      setActiveStoryAuthorId(null);
+    } catch (error: any) {
+      setStoryActionError(error?.response?.data?.detail || t("storyDeleteFailed"));
+    } finally {
+      setStoryActionSaving(false);
+    }
   };
 
   const handlePreviousStory = useCallback(() => {
@@ -967,6 +955,7 @@ export default function GalleryScreen() {
           storyCommentText={storyCommentText}
           storyCommentSending={storyCommentSending}
           storyLikeSaving={storyLikeSaving}
+          storyActionSaving={storyActionSaving}
           storyActionError={storyActionError}
           colors={colors}
           layout={layout}
@@ -980,13 +969,17 @@ export default function GalleryScreen() {
           onSubmitComment={() => void submitStoryComment()}
           onShare={shareActiveStory}
           onReshare={() => void reshareActiveStory()}
-          onReport={promptStoryReport}
-          onDelete={deleteActiveStory}
+          onReport={(reason) => void submitStoryReport(reason)}
+          onDelete={() => void deleteActiveStory()}
           isStoryOwner={!!activeStory && activeStory.author_id === user?.id}
           canReshare={!!activeStory && activeStory.author_id !== user?.id}
           onVisitArtist={(artistId) => {
             setActiveStoryAuthorId(null);
             router.push(`/artist/${artistId}`);
+          }}
+          onVisitArtwork={(productId) => {
+            setActiveStoryAuthorId(null);
+            router.push(`/product/${productId}`);
           }}
         />
 
