@@ -275,17 +275,7 @@ export function StoryViewerModal({
                     <Ionicons name="repeat-outline" size={21} color="#FFFFFF" />
                   </Pressable>
                 ) : null}
-                {!isStoryOwner ? (
-                  <Pressable
-                    style={styles.actionButton}
-                    onPress={() => setActionDialog("report")}
-                    disabled={storyActionSaving}
-                    accessibilityRole="button"
-                    accessibilityLabel={t("storyReport")}
-                  >
-                    <Ionicons name="flag-outline" size={19} color="#FFFFFF" />
-                  </Pressable>
-                ) : (
+                {isStoryOwner ? (
                   <Pressable
                     style={styles.actionButton}
                     onPress={() => setActionDialog("delete")}
