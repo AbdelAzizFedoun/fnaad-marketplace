@@ -156,6 +156,7 @@ export default function GalleryScreen() {
   const [spotlight, setSpotlight] = useState<SpotlightProduct[]>([]);
   const [remoteFeaturedArtists, setRemoteFeaturedArtists] = useState<FeaturedArtist[]>([]);
   const [stories, setStories] = useState<ArtistStory[]>([]);
+  const [viewedStoryIds, setViewedStoryIds] = useState<Set<number>>(new Set());
   const [activeStoryAuthorId, setActiveStoryAuthorId] = useState<number | null>(null);
   const [activeStoryIndex, setActiveStoryIndex] = useState(0);
   const [storyComposerVisible, setStoryComposerVisible] = useState(false);
@@ -199,6 +200,18 @@ export default function GalleryScreen() {
       media: [...media].sort((a, b) => a.created_at.localeCompare(b.created_at)),
     }));
   }, [stories]);
+
+  useEffect(() => {
+    AsyncStorage.getItem("fnaad_viewed_story_ids").then((value) => {
+      if (!value) return;
+      try {
+        const ids = JSON.parse(value);
+        if (Array.isArray(ids)) setViewedStoryIds(new Set(ids.filter((id) => Number.isFinite(id))));
+      } catch {
+        // Ignore an invalid local cache; stories will simply appear unseen.
+      }
+    });
+  }, []);
 
   const activeStoryGroupIndex = storyAuthors.findIndex((author) => author.authorId === activeStoryAuthorId);
   const activeStoryGroup = activeStoryGroupIndex >= 0 ? storyAuthors[activeStoryGroupIndex] : undefined;
@@ -390,6 +403,12 @@ export default function GalleryScreen() {
     recordedStoryViews.current.add(activeStory.id);
     recordStoryView(activeStory.id)
       .then(({ data }) => {
+        setViewedStoryIds((current) => {
+          const next = new Set(current);
+          next.add(activeStory.id);
+          void AsyncStorage.setItem("fnaad_viewed_story_ids", JSON.stringify([...next]));
+          return next;
+        });
         setStories((current) =>
           current.map((story) =>
             story.id === activeStory.id ? { ...story, views_count: data.views_count } : story
@@ -1185,7 +1204,12 @@ export default function GalleryScreen() {
                           accessibilityRole="button"
                           accessibilityLabel={t("viewStory", { author: author.authorName })}
                         >
-                          <View style={styles.storyRing}>
+                          <View style={[
+                            styles.storyRing,
+                            author.media.some((story) => !viewedStoryIds.has(story.id))
+                              ? styles.storyRingUnseen
+                              : styles.storyRingSeen,
+                          ]}>
                             {author.authorAvatar ? (
                               <Image source={{ uri: resolveMediaUrl(author.authorAvatar)! }} style={styles.storyAvatar} />
                             ) : (
@@ -1863,7 +1887,9 @@ function createStyles(
     storiesSection: { marginBottom: 20 },
     storiesRail: { gap: 14, paddingVertical: 3, paddingHorizontal: 2 },
     storyArtistButton: { width: 70, alignItems: "center", gap: 5 },
-    storyRing: { width: 62, height: 62, borderRadius: 31, borderWidth: 2, borderColor: colors.accent, padding: 3, position: "relative" },
+    storyRing: { width: 62, height: 62, borderRadius: 31, borderWidth: 2, padding: 3, position: "relative" },
+    storyRingUnseen: { borderColor: colors.accent },
+    storyRingSeen: { borderColor: colors.border },
     addStoryRing: { borderColor: colors.border },
     addStoryBadge: { position: "absolute", right: -3, bottom: -3, width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent, borderWidth: 2, borderColor: colors.background },
     storyAvatar: { width: "100%", height: "100%", borderRadius: 28 },

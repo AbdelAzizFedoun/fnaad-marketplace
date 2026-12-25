@@ -285,7 +285,7 @@ export function StoryViewerModal({
                   >
                     <Ionicons name="trash-outline" size={19} color="#FFFFFF" />
                   </Pressable>
-                )}
+                ) : null}
               </View>
 
               {storyActionError ? <Text style={styles.actionError}>{storyActionError}</Text> : null}
