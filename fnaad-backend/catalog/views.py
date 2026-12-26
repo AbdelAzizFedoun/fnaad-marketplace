@@ -230,6 +230,8 @@ def notify_story_followers(story):
                 "artist_new_studio_story",
                 {"story_id": story.id, "artist_id": story.artist_id},
             )
+            if getattr(follow.user, "expo_push_token", None):
+                send_push_notification(follow.user.expo_push_token, "New Studio Story", f"{story.artist.brand_name} shared a new story.", {"type": "artist_new_studio_story", "story_id": story.id, "artist_id": story.artist_id})
         except Exception:
             logger.exception("Follower Studio notification failed for story %s", story.id)
 
@@ -1848,10 +1850,13 @@ class ArtistStoryViewCreateView(drf_views.APIView):
             if request.user.is_authenticated
             else serializer.validated_data["viewer_key"]
         )
-        ArtistStudioStoryView.objects.get_or_create(
+        view, _ = ArtistStudioStoryView.objects.get_or_create(
             story=story,
             viewer_key=viewer_key,
         )
+        if serializer.validated_data.get("completed") and not view.completed:
+            view.completed = True
+            view.save(update_fields=["completed"])
         return Response({"views_count": story.story_views.count()})
 
 
@@ -1872,6 +1877,8 @@ class MyArtistStoryAnalyticsView(drf_views.APIView):
             .select_related("artist")
             .annotate(
                 views_count=Count("story_views", distinct=True),
+                unique_viewers=Count("story_views__viewer_key", distinct=True),
+                completed_views=Count("story_views", filter=models.Q(story_views__completed=True), distinct=True),
                 like_count=Count("story_likes", distinct=True),
                 comments_count=Count("story_comments", distinct=True),
             )
@@ -1886,6 +1893,9 @@ class MyArtistStoryAnalyticsView(drf_views.APIView):
             "views_count": sum(story.views_count for story in stories),
             "like_count": sum(story.like_count for story in stories),
             "comments_count": sum(story.comments_count for story in stories),
+            "unique_viewers": sum(story.unique_viewers for story in stories),
+            "completed_views": sum(story.completed_views for story in stories),
+            "completion_rate": round(sum(story.completed_views for story in stories) * 100 / sum(story.unique_viewers for story in stories), 1) if sum(story.unique_viewers for story in stories) else 0,
             "stories": serialized_stories,
         })
 

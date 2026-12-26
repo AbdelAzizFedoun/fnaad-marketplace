@@ -772,6 +772,9 @@ export default function GalleryScreen() {
   }, [activeStoryIndex, activeStoryGroupIndex, storyAuthors]);
 
   const handleNextStory = useCallback(() => {
+    if (activeStory && activeStoryGroup && activeStoryIndex === activeStoryGroup.media.length - 1) {
+      recordStoryView(activeStory.id, true).catch(() => undefined);
+    }
     if (activeStoryGroup && activeStoryIndex < activeStoryGroup.media.length - 1) {
       setActiveStoryIndex((idx) => idx + 1);
       return;
@@ -1210,6 +1213,19 @@ export default function GalleryScreen() {
                               ? styles.storyRingUnseen
                               : styles.storyRingSeen,
                           ]}>
+                            {author.media.slice(0, 4).map((story, index) => (
+                              <View
+                                key={`segment-${story.id}`}
+                                style={[
+                                  styles.storyRingSegment,
+                                  index === 0 && styles.storyRingSegmentTop,
+                                  index === 1 && styles.storyRingSegmentRight,
+                                  index === 2 && styles.storyRingSegmentBottom,
+                                  index === 3 && styles.storyRingSegmentLeft,
+                                  viewedStoryIds.has(story.id) && styles.storyRingSegmentSeen,
+                                ]}
+                              />
+                            ))}
                             {author.authorAvatar ? (
                               <Image source={{ uri: resolveMediaUrl(author.authorAvatar)! }} style={styles.storyAvatar} />
                             ) : (
@@ -1890,6 +1906,12 @@ function createStyles(
     storyRing: { width: 62, height: 62, borderRadius: 31, borderWidth: 2, padding: 3, position: "relative" },
     storyRingUnseen: { borderColor: colors.accent },
     storyRingSeen: { borderColor: colors.border },
+    storyRingSegment: { position: "absolute", backgroundColor: colors.accent, borderRadius: 3, zIndex: 2 },
+    storyRingSegmentSeen: { backgroundColor: colors.border },
+    storyRingSegmentTop: { width: 16, height: 3, top: -2, left: 21 },
+    storyRingSegmentRight: { width: 3, height: 16, right: -2, top: 21 },
+    storyRingSegmentBottom: { width: 16, height: 3, bottom: -2, left: 21 },
+    storyRingSegmentLeft: { width: 3, height: 16, left: -2, top: 21 },
     addStoryRing: { borderColor: colors.border },
     addStoryBadge: { position: "absolute", right: -3, bottom: -3, width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent, borderWidth: 2, borderColor: colors.background },
     storyAvatar: { width: "100%", height: "100%", borderRadius: 28 },

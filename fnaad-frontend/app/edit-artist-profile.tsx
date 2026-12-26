@@ -43,6 +43,9 @@ type StoryAnalytics = {
 };
 type StoryAnalyticsSummary = {
   views_count: number;
+  unique_viewers: number;
+  completed_views: number;
+  completion_rate: number;
   like_count: number;
   comments_count: number;
   stories: StoryAnalytics[];
@@ -295,6 +298,8 @@ export default function EditArtistProfileScreen() {
               <View style={styles.analyticsMetric}><Text style={styles.analyticsValue}>{storyAnalytics?.views_count || 0}</Text><Text style={styles.analyticsLabel}>{t("storyViews")}</Text></View>
               <View style={styles.analyticsMetric}><Text style={styles.analyticsValue}>{storyAnalytics?.like_count || 0}</Text><Text style={styles.analyticsLabel}>{t("storyLikes")}</Text></View>
               <View style={styles.analyticsMetric}><Text style={styles.analyticsValue}>{storyAnalytics?.comments_count || 0}</Text><Text style={styles.analyticsLabel}>{t("storyComments")}</Text></View>
+              <View style={styles.analyticsMetric}><Text style={styles.analyticsValue}>{storyAnalytics?.unique_viewers || 0}</Text><Text style={styles.analyticsLabel}>Unique viewers</Text></View>
+              <View style={styles.analyticsMetric}><Text style={styles.analyticsValue}>{storyAnalytics?.completion_rate || 0}%</Text><Text style={styles.analyticsLabel}>Completion</Text></View>
             </View>
             {storyAnalytics?.stories.map((story) => (
               <View key={story.id} style={styles.analyticsStoryRow}>

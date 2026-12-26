@@ -240,6 +240,7 @@ class ArtistStudioStoryView(models.Model):
         related_name="story_views",
     )
     viewer_key = models.CharField(max_length=64)
+    completed = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -845,14 +845,14 @@ export const createStoryComment = (storyId: number, text: string) =>
 const createStoryViewerKey = () =>
   `viewer-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 
-export const recordStoryView = async (storyId: number) => {
+export const recordStoryView = async (storyId: number, completed = false) => {
   const storageKey = "fnaad_story_viewer_key";
   let viewerKey = await AsyncStorage.getItem(storageKey);
   if (!viewerKey) {
     viewerKey = createStoryViewerKey();
     await AsyncStorage.setItem(storageKey, viewerKey);
   }
-  return api.post(`/catalog/stories/${storyId}/view/`, { viewer_key: viewerKey });
+  return api.post(`/catalog/stories/${storyId}/view/`, { viewer_key: viewerKey, completed });
 };
 
 export const getMyFavorites = () => api.get("/catalog/favorites/");

@@ -845,6 +845,7 @@ class ArtistStudioStoryCommentSerializer(serializers.ModelSerializer):
 
 class ArtistStudioStoryViewSerializer(serializers.Serializer):
     viewer_key = serializers.CharField(min_length=16, max_length=64)
+    completed = serializers.BooleanField(required=False, default=False)
 
 
 class FeaturedArtistSerializer(serializers.ModelSerializer):
