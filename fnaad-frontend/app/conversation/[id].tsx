@@ -1744,6 +1744,7 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
     <KeyboardAvoidingView
       nativeID="conversation-screen"
       style={styles.container}
+      enabled={Platform.OS !== "web"}
       behavior={Platform.OS === "web" ? undefined : "padding"}
       keyboardVerticalOffset={Platform.OS === "ios" ? insets.top : 0}
     >
