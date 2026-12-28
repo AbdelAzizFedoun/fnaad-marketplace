@@ -674,15 +674,15 @@ FAPSHI_BASE_URL = os.getenv("FAPSHI_BASE_URL", "https://sandbox.fapshi.com")
 FAPSHI_APIUSER = os.environ.get("FAPSHI_APIUSER", "")
 FAPSHI_APIKEY = os.environ.get("FAPSHI_APIKEY", "")
 
-SUBSCRIPTION_PRICE_1_MONTH = int(os.getenv("SUBSCRIPTION_PRICE_1_MONTH", "10"))
-SUBSCRIPTION_PRICE_2_MONTHS = int(os.getenv("SUBSCRIPTION_PRICE_2_MONTHS", "17"))
-SUBSCRIPTION_PRICE_3_MONTHS = int(os.getenv("SUBSCRIPTION_PRICE_3_MONTHS", "25"))
+SUBSCRIPTION_PRICE_1_MONTH = int(os.getenv("SUBSCRIPTION_PRICE_1_MONTH", "2000"))
+SUBSCRIPTION_PRICE_2_MONTHS = int(os.getenv("SUBSCRIPTION_PRICE_2_MONTHS", "3700"))
+SUBSCRIPTION_PRICE_3_MONTHS = int(os.getenv("SUBSCRIPTION_PRICE_3_MONTHS", "5550"))
 
 SUBSCRIPTION_PLANS = [
     {"id": 1, "duration_months": 1, "duration_days": 30, "price_xaf": SUBSCRIPTION_PRICE_1_MONTH},
     {"id": 2, "duration_months": 2, "duration_days": 60, "price_xaf": SUBSCRIPTION_PRICE_2_MONTHS},
     {"id": 3, "duration_months": 3, "duration_days": 90, "price_xaf": SUBSCRIPTION_PRICE_3_MONTHS},
-    {"id": 4, "duration_months": 12, "duration_days": 365, "price_xaf": int(os.getenv("SUBSCRIPTION_PRICE_1_YEAR", "24000"))},
+    {"id": 4, "duration_months": 12, "duration_days": 365, "price_xaf": int(os.getenv("SUBSCRIPTION_PRICE_1_YEAR", "22200"))},
 ]
 
 # Email (used for password reset codes)

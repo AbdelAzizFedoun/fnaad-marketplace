@@ -16,10 +16,10 @@ type Plan = {
 type Step = "plan" | "method" | "pending";
 
 const DEFAULT_PLANS: Plan[] = [
-  { id: 1, duration_months: 1, price_xaf: 10 },
-  { id: 2, duration_months: 2, price_xaf: 17 },
-  { id: 3, duration_months: 3, price_xaf: 25 },
-  { id: 4, duration_months: 12, duration_days: 365, price_xaf: 24000 },
+  { id: 1, duration_months: 1, duration_days: 30, price_xaf: 2000 },
+  { id: 2, duration_months: 2, duration_days: 60, price_xaf: 3700 },
+  { id: 3, duration_months: 3, duration_days: 90, price_xaf: 5550 },
+  { id: 4, duration_months: 12, duration_days: 365, price_xaf: 22200 },
 ];
 
 export default function SubscriptionPaymentCard({ onSuccess }: { onSuccess?: () => void }) {
