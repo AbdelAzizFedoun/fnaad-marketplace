@@ -176,7 +176,8 @@ def apply_payment_status(payment, payload):
         # Start the new plan at the later of the current expiry or payment time.
         renewal_start = max(now, subscription.current_period_end) if subscription.current_period_end else now
         subscription.status = Subscription.STATUS_ACTIVE
-        subscription.current_period_end = renewal_start + timedelta(days=30 * payment.duration_months)
+        plan_days = next((plan.get("duration_days", plan["duration_months"] * 30) for plan in settings.SUBSCRIPTION_PLANS if plan["duration_months"] == payment.duration_months), payment.duration_months * 30)
+        subscription.current_period_end = renewal_start + timedelta(days=plan_days)
         subscription.last_payment_id = payment.provider_transaction_id or payment.external_reference
         subscription.save(update_fields=["status", "current_period_end", "last_payment_id"])
 

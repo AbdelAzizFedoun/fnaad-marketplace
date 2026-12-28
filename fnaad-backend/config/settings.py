@@ -679,9 +679,10 @@ SUBSCRIPTION_PRICE_2_MONTHS = int(os.getenv("SUBSCRIPTION_PRICE_2_MONTHS", "17")
 SUBSCRIPTION_PRICE_3_MONTHS = int(os.getenv("SUBSCRIPTION_PRICE_3_MONTHS", "25"))
 
 SUBSCRIPTION_PLANS = [
-    {"id": 1, "duration_months": 1, "price_xaf": SUBSCRIPTION_PRICE_1_MONTH},
-    {"id": 2, "duration_months": 2, "price_xaf": SUBSCRIPTION_PRICE_2_MONTHS},
-    {"id": 3, "duration_months": 3, "price_xaf": SUBSCRIPTION_PRICE_3_MONTHS},
+    {"id": 1, "duration_months": 1, "duration_days": 30, "price_xaf": SUBSCRIPTION_PRICE_1_MONTH},
+    {"id": 2, "duration_months": 2, "duration_days": 60, "price_xaf": SUBSCRIPTION_PRICE_2_MONTHS},
+    {"id": 3, "duration_months": 3, "duration_days": 90, "price_xaf": SUBSCRIPTION_PRICE_3_MONTHS},
+    {"id": 4, "duration_months": 12, "duration_days": 365, "price_xaf": int(os.getenv("SUBSCRIPTION_PRICE_1_YEAR", "24000"))},
 ]
 
 # Email (used for password reset codes)

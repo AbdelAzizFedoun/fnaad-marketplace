@@ -9,6 +9,7 @@ import { Ionicons } from "@expo/vector-icons";
 type Plan = {
   id: number;
   duration_months: number;
+  duration_days?: number;
   price_xaf: number;
 };
 
@@ -18,6 +19,7 @@ const DEFAULT_PLANS: Plan[] = [
   { id: 1, duration_months: 1, price_xaf: 10 },
   { id: 2, duration_months: 2, price_xaf: 17 },
   { id: 3, duration_months: 3, price_xaf: 25 },
+  { id: 4, duration_months: 12, duration_days: 365, price_xaf: 24000 },
 ];
 
 export default function SubscriptionPaymentCard({ onSuccess }: { onSuccess?: () => void }) {
@@ -178,6 +180,7 @@ export default function SubscriptionPaymentCard({ onSuccess }: { onSuccess?: () 
               ) : plans.map((plan) => {
                 const isSelected = selectedPlan?.id === plan.id;
                 const isPopular = plan.duration_months === 2;
+                const planLabel = plan.duration_months === 12 ? "1 year" : `${plan.duration_months} month${plan.duration_months === 1 ? "" : "s"}`;
                 return (
                   <TouchableOpacity
                     key={plan.id}
@@ -188,7 +191,7 @@ export default function SubscriptionPaymentCard({ onSuccess }: { onSuccess?: () 
                     onPress={() => handleChoosePlan(plan)}
                     activeOpacity={0.85}
                     accessibilityRole="button"
-                    accessibilityLabel={`${plan.duration_months} month plan, ${formatPrice(plan.price_xaf)} XAF`}
+                    accessibilityLabel={`${planLabel} plan, ${formatPrice(plan.price_xaf)} XAF`}
                   >
                     <View style={styles.planContent}>
                       {isPopular && (
@@ -199,7 +202,7 @@ export default function SubscriptionPaymentCard({ onSuccess }: { onSuccess?: () 
                       <View style={styles.planLeft}>
                         <View style={[styles.planIconCircle, isSelected && styles.planIconCircleSelected]}><Text style={[styles.planIcon, isSelected && styles.planIconSelected]}>{plan.duration_months}</Text></View>
                         <Text style={[styles.planMonthsLabel, isSelected && styles.planMonthsLabelSelected]}>
-                          {plan.duration_months === 1 ? "month" : "months"}
+                          {plan.duration_months === 12 ? "year" : plan.duration_months === 1 ? "month" : "months"}
                         </Text>
                       </View>
                       <View style={styles.planPriceBlock}><Text style={[styles.planPrice, isSelected && styles.planPriceSelected]}>{formatPrice(plan.price_xaf)} XAF</Text></View>

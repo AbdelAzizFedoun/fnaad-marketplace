@@ -27,6 +27,7 @@ class SubscriptionSerializer(serializers.ModelSerializer):
 class SubscriptionPlanSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     duration_months = serializers.IntegerField()
+    duration_days = serializers.IntegerField()
     price_xaf = serializers.IntegerField()
 
 

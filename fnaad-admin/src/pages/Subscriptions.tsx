@@ -257,7 +257,7 @@ export default function Subscriptions() {
                 </div>
 
                 <div className="mt-5 flex flex-wrap gap-2">
-                  {[30, 90, 365].map((days) => (
+                  {[30, 60, 90, 365].map((days) => (
                     <button
                       key={`fresh-${days}`}
                       onClick={() => handleActivate(subscription.id, days, "fresh")}
@@ -267,7 +267,7 @@ export default function Subscriptions() {
                       {isActing ? "..." : `Fresh ${days}d`}
                     </button>
                   ))}
-                  {[30, 90, 365].map((days) => (
+                  {[30, 60, 90, 365].map((days) => (
                     <button
                       key={`extend-${days}`}
                       onClick={() => handleActivate(subscription.id, days, "extend")}
