@@ -2064,7 +2064,7 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
         </View>
       )}
 
-      <View nativeID="conversation-composer" style={styles.composerDock}>
+      <View nativeID="conversation-composer" style={[styles.composerDock, Platform.OS === "web" && styles.webComposerDock]}>
       <View style={styles.inputRow}>
         <Pressable style={styles.attachBtn} hitSlop={8} onPress={() => setAttachVisible(true)} accessibilityRole="button" accessibilityLabel="Attach a photo or file">
           <Ionicons name="add-circle-outline" size={26} color={colors.textMuted} />
@@ -2936,6 +2936,7 @@ function createStyles(
     },
     inputRow: { flexDirection: "row", paddingHorizontal: layout.isTablet ? 16 : 10, paddingTop: 8, paddingBottom: Math.max(8, bottomInset), minHeight: 60, borderTopWidth: 1, borderTopColor: colors.border, alignItems: "flex-end", backgroundColor: colors.surface, gap: 6 },
     composerDock: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 50, elevation: 12, backgroundColor: colors.surface, shadowColor: "#000", shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: -2 } },
+    webComposerDock: { height: 76, maxHeight: 76, overflow: "hidden" },
     voiceRecordingBar: { flexDirection: "row", alignItems: "center", marginHorizontal: layout.isTablet ? 16 : 10, marginBottom: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, backgroundColor: DANGER, gap: 10 },
     voiceRecordingPulse: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.2)" },
     voiceRecordingCopy: { flex: 1 },
