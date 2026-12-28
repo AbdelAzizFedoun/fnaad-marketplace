@@ -7,6 +7,12 @@
     "icon": "./assets/app-icon.png",
     "userInterfaceStyle": "light",
     "scheme": "fnaad",
+    "runtimeVersion": "1.0.0",
+    "updates": {
+      "url": "https://u.expo.dev/ff4adf27-f236-4b71-a5f5-fc66d596dcd4",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.abdel22.fnaadfrontend",

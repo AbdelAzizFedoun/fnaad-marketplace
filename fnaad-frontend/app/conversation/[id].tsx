@@ -1751,7 +1751,7 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
       <View style={styles.desktopShell}>
       {layout.isDesktop && <DesktopInbox activeId={Number(id)} colors={colors} />}
       <View style={styles.workspace}>
-      <View nativeID="conversation-header" style={[styles.stickyHeader, !layout.isDesktop && { display: "none" }]}>
+      <View nativeID="conversation-header" style={styles.stickyHeader}>
         <ConversationHeader
           conversation={conversation}
           isCustomer={isCustomer}
@@ -1771,36 +1771,6 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
             </Text>
           </View>
         </View>
-      </View>
-
-      <OrderTimeline status={conversation.status} colors={colors} styles={styles} />
-
-      {conversation.product_id != null && (
-        <ProductCard
-          product={{
-            id: conversation.product_id,
-            title: conversation.product_title || "",
-            price_xaf: conversation.product_price_xaf,
-            image: conversation.product_image,
-          }}
-          colors={colors}
-          styles={styles}
-        />
-      )}
-
-      {conversation.other_user_typing && <TypingBubble colors={colors} />}
-
-      <View style={styles.reportRow}>
-        {conversation.is_reported ? (
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", marginTop: 6 }}>
-            <Ionicons name="warning" size={14} color={colors.accent} />
-            <Text style={styles.reportedNotice}> {t("reportedNotice")}</Text>
-          </View>
-        ) : (
-          <Pressable onPress={() => setShowReportBox(!showReportBox)} hitSlop={8}>
-            <Text style={styles.reportLink}>{t("reportProblem")}</Text>
-          </Pressable>
-        )}
       </View>
 
       {showReportBox && !conversation.is_reported && (
@@ -1910,29 +1880,6 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
       )}
 
       <View style={[styles.messageArea, { backgroundColor: CHAT_THEMES[chatTheme].background }]}>
-        {!layout.isDesktop && (
-          <View nativeID="conversation-mobile-header" style={styles.mobileViewportHeader}>
-            <ConversationHeader
-              conversation={conversation}
-              isCustomer={isCustomer}
-              colors={colors}
-              topInset={insets.top}
-              onMenuPress={() => setMenuVisible(true)}
-              onCall={startInAppCall}
-            />
-            <View style={styles.subHeader}>
-              <Text style={styles.headerStatus}>{t(conversation.status)}</Text>
-              <View style={styles.onlineRow}>
-                <View style={[styles.onlineDot, { backgroundColor: conversation.other_user_online ? SUCCESS : colors.textMuted }]} />
-                <Text style={styles.onlineText}>
-                  {conversation.other_user_online
-                    ? `${isCustomer ? conversation.artist_name : conversation.customer_username} ${t("online") || "is online"}`
-                    : t("offline")}
-                </Text>
-              </View>
-            </View>
-          </View>
-        )}
         <MessageWallpaper theme={CHAT_THEMES[chatTheme]} />
         <FlatList
           ref={flatListRef}
@@ -1941,6 +1888,36 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
           contentContainerStyle={conversation.messages.length === 0 ? styles.emptyListContent : styles.listContent}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
+          ListHeaderComponent={
+            <View style={styles.listHeaderCards}>
+              <OrderTimeline status={conversation.status} colors={colors} styles={styles} />
+              {conversation.product_id != null && (
+                <ProductCard
+                  product={{
+                    id: conversation.product_id,
+                    title: conversation.product_title || "",
+                    price_xaf: conversation.product_price_xaf,
+                    image: conversation.product_image,
+                  }}
+                  colors={colors}
+                  styles={styles}
+                />
+              )}
+              <View style={styles.reportRow}>
+                {conversation.is_reported ? (
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center" }}>
+                    <Ionicons name="warning" size={14} color={colors.accent} />
+                    <Text style={styles.reportedNotice}> {t("reportedNotice")}</Text>
+                  </View>
+                ) : (
+                  <Pressable onPress={() => setShowReportBox(!showReportBox)} hitSlop={8}>
+                    <Text style={styles.reportLink}>{t("reportProblem")}</Text>
+                  </Pressable>
+                )}
+              </View>
+            </View>
+          }
+          ListFooterComponent={conversation.other_user_typing ? <TypingBubble colors={colors} /> : null}
           ListEmptyComponent={<EmptyState colors={colors} styles={styles} />}
           onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
           renderItem={renderMessage}
@@ -2791,8 +2768,24 @@ function createStyles(
   const messageMaxWidth = layout.isTablet ? "70%" : "84%";
   const horizontalMessagePadding = layout.isTablet ? 24 : 12;
   return StyleSheet.create({
-    container: { flex: 1, minHeight: "100dvh" as any, backgroundColor: colors.background, alignItems: "center" },
-    desktopShell: { flex: 1, width: "100%", minWidth: 0, minHeight: "100dvh" as any, maxWidth: "100%", overflow: "hidden", flexDirection: "row", gap: layout.isDesktop ? 16 : 0, paddingVertical: layout.isDesktop ? 16 : 0, paddingHorizontal: layout.isDesktop ? 16 : 0 },
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+      alignItems: "center",
+      ...(Platform.OS === "web" ? { minHeight: "100dvh" as any } : {}),
+    },
+    desktopShell: {
+      flex: 1,
+      width: "100%",
+      minWidth: 0,
+      maxWidth: "100%",
+      overflow: "hidden",
+      flexDirection: "row",
+      gap: layout.isDesktop ? 16 : 0,
+      paddingVertical: layout.isDesktop ? 16 : 0,
+      paddingHorizontal: layout.isDesktop ? 16 : 0,
+      ...(Platform.OS === "web" ? { minHeight: "100dvh" as any } : {}),
+    },
     workspace: {
       flex: 1,
       width: "100%",
@@ -2811,15 +2804,22 @@ function createStyles(
       zIndex: 20,
       elevation: 4,
       backgroundColor: colors.surface,
-      ...(Platform.OS === "web" && !layout.isDesktop
-        ? { position: "fixed" as any, top: 0, left: 0, right: 0 }
-        : Platform.OS === "web" ? { position: "sticky" as any, top: 0 } : {}),
+      ...(Platform.OS === "web" ? { position: "sticky" as any, top: 0 } : {}),
     },
     mobileHeaderSpacer: { height: 108, flexShrink: 0 },
     messageArea: { flex: 1, minHeight: 0, position: "relative", overflow: "hidden" },
-    mobileViewportHeader: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 30, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border, shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 8, elevation: 5 },
-    listContent: { paddingHorizontal: horizontalMessagePadding, paddingTop: layout.isTablet ? 18 : 104, paddingBottom: layout.isPhone ? 132 : 96 },
-    emptyListContent: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: horizontalMessagePadding, paddingBottom: 120 },
+    listHeaderCards: { gap: 8, marginBottom: 12 },
+    listContent: {
+      paddingHorizontal: horizontalMessagePadding,
+      paddingTop: 12,
+      paddingBottom: Platform.OS === "web" ? (layout.isPhone ? 132 : 96) : 14,
+    },
+    emptyListContent: {
+      flexGrow: 1,
+      paddingHorizontal: horizontalMessagePadding,
+      paddingTop: 12,
+      paddingBottom: Platform.OS === "web" ? 120 : 24,
+    },
     subHeader: {
       flexDirection: "row", justifyContent: "space-between", alignItems: "center",
       paddingHorizontal: 16, paddingTop: 6, paddingBottom: 6,
@@ -2833,9 +2833,6 @@ function createStyles(
     typingDot: { width: 7, height: 7, borderRadius: 4 },
     typingIndicatorText: { fontSize: 12, fontStyle: "italic" },
     timeline: {
-      marginHorizontal: 12,
-      marginTop: 10,
-      marginBottom: 4,
       borderWidth: 1,
       borderRadius: 12,
       paddingHorizontal: 12,
@@ -2861,7 +2858,7 @@ function createStyles(
     timelinePill: { alignSelf: "flex-start", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
     timelinePillText: { fontSize: 10, fontWeight: "700", letterSpacing: 0.2 },
     timelineHint: { fontSize: 11, lineHeight: 16 },
-    reportRow: { alignItems: "center", paddingTop: 6, paddingBottom: 2, backgroundColor: colors.surface },
+    reportRow: { alignItems: "center", paddingVertical: 4, backgroundColor: "transparent" },
     reportLink: { color: DANGER, fontSize: 11 },
     reportedNotice: { color: colors.accent, fontSize: 11 },
     reportBox: { paddingHorizontal: 16, paddingBottom: 10, paddingTop: 8, backgroundColor: colors.surface },
@@ -2944,8 +2941,27 @@ function createStyles(
       color: colors.text, fontSize: 12, marginTop: 10, marginBottom: 10, minHeight: 60, textAlignVertical: "top",
     },
     inputRow: { flexDirection: "row", paddingHorizontal: layout.isTablet ? 16 : 10, paddingTop: 8, paddingBottom: Math.max(8, bottomInset), minHeight: 60, borderTopWidth: 1, borderTopColor: colors.border, alignItems: "flex-end", backgroundColor: colors.surface, gap: 6 },
-    composerDock: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 50, elevation: 12, backgroundColor: colors.surface, shadowColor: "#000", shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: -2 } },
-    webComposerDock: { height: 76, maxHeight: 76, overflow: "hidden" },
+    composerDock: {
+      flexShrink: 0,
+      zIndex: 20,
+      elevation: 6,
+      backgroundColor: colors.surface,
+      shadowColor: "#000",
+      shadowOpacity: 0.1,
+      shadowRadius: 6,
+      shadowOffset: { width: 0, height: -2 },
+    },
+    webComposerDock: {
+      position: "absolute",
+      left: 0,
+      right: 0,
+      bottom: 0,
+      zIndex: 50,
+      elevation: 12,
+      height: 76,
+      maxHeight: 76,
+      overflow: "hidden",
+    },
     voiceRecordingBar: { flexDirection: "row", alignItems: "center", marginHorizontal: layout.isTablet ? 16 : 10, marginBottom: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, backgroundColor: DANGER, gap: 10 },
     voiceRecordingPulse: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.2)" },
     voiceRecordingCopy: { flex: 1 },
@@ -3208,8 +3224,6 @@ function createStyles(
       flexDirection: "row",
       alignItems: "center",
       gap: 12,
-      marginHorizontal: 16,
-      marginTop: 10,
       padding: 10,
       borderWidth: 1,
       borderRadius: 14,
