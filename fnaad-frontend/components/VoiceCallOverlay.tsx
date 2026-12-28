@@ -116,8 +116,12 @@ export default function VoiceCallOverlay({
       };
     }
 
-    const ring = () => {
-      if (typeof window !== "undefined") {
+    let webAudio: HTMLAudioElement | null = null;
+    let fallbackStarted = false;
+    const startOscillatorFallback = () => {
+      if (fallbackStarted || typeof window === "undefined") return;
+      fallbackStarted = true;
+      const ring = () => {
         try {
           audioContext = new window.AudioContext();
           const oscillator = audioContext.createOscillator();
@@ -127,10 +131,36 @@ export default function VoiceCallOverlay({
           oscillator.connect(gain); gain.connect(audioContext.destination);
           oscillator.start(); oscillator.stop(audioContext.currentTime + 0.18);
         } catch { /* Browser may require a prior user gesture for audio. */ }
-      }
+      };
+      ring();
+      timer = setInterval(ring, 1800);
     };
-    ring(); timer = setInterval(ring, 1800);
-    return () => { if (timer) clearInterval(timer); void audioContext?.close(); };
+
+    if (typeof window !== "undefined" && typeof Audio !== "undefined") {
+      try {
+        const source = typeof DEFAULT_RINGTONE === "string"
+          ? DEFAULT_RINGTONE
+          : (DEFAULT_RINGTONE?.uri || DEFAULT_RINGTONE?.default || "/fnaad_ringtone.wav");
+        webAudio = new Audio(source);
+        webAudio.loop = true;
+        webAudio.volume = 0.9;
+        void webAudio.play().catch(() => {
+          startOscillatorFallback();
+        });
+      } catch {
+        startOscillatorFallback();
+      }
+    } else {
+      startOscillatorFallback();
+    }
+    return () => {
+      if (timer) clearInterval(timer);
+      if (webAudio) {
+        webAudio.pause();
+        webAudio.currentTime = 0;
+      }
+      void audioContext?.close();
+    };
   }, [phase]);
   useEffect(() => {
     if (phase !== "connected" && phase !== "connecting") return;
