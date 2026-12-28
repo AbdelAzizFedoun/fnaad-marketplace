@@ -6,13 +6,37 @@ from .models import Notification
 
 EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
 
-def send_web_push(subscription, title, body, data=None):
-    if not subscription or not os.getenv("WEB_PUSH_VAPID_PRIVATE_KEY") or not os.getenv("WEB_PUSH_VAPID_EMAIL"):
+def _normalized_vapid_sub():
+    email = (os.getenv("WEB_PUSH_VAPID_EMAIL") or "").strip()
+    if not email:
+        return ""
+    if email.startswith("mailto:") or email.startswith("https://"):
+        return email
+    return f"mailto:{email}"
+
+
+def send_web_push(subscription, title, body, data=None, ttl=None):
+    sub_email = _normalized_vapid_sub()
+    private_key = (os.getenv("WEB_PUSH_VAPID_PRIVATE_KEY") or "").strip()
+    if not subscription or not private_key or not sub_email:
         return
+    is_voice_call = bool(data and data.get("type") == "voice_call")
+    effective_ttl = ttl if ttl is not None else (45 if is_voice_call else 3600)
     try:
-        webpush(subscription_info=subscription, data=json.dumps({"title": title, "body": body, "data": data or {}}), vapid_private_key=os.environ["WEB_PUSH_VAPID_PRIVATE_KEY"], vapid_claims={"sub": os.environ["WEB_PUSH_VAPID_EMAIL"]})
+        webpush(
+            subscription_info=subscription,
+            data=json.dumps({"title": title, "body": body, "data": data or {}}),
+            vapid_private_key=private_key,
+            vapid_claims={"sub": sub_email},
+            ttl=effective_ttl,
+            headers={"Urgency": "high"} if is_voice_call else {},
+        )
+        print(f"[web-push] success: type={(data or {}).get('type')}", flush=True)
     except WebPushException as exc:
-        print(f"[web-push] failed: {exc}")
+        resp = getattr(exc, "response", None)
+        status_code = getattr(resp, "status_code", None)
+        resp_text = getattr(resp, "text", "") if resp is not None else ""
+        print(f"[web-push] failed ({status_code}): {exc} body={resp_text}", flush=True)
 
 
 def send_silent_push(token, data=None, ttl=30):
@@ -41,9 +65,9 @@ def send_silent_push(token, data=None, ttl=30):
             timeout=5,
         )
         response.raise_for_status()
-        print(f"[push] silent push success: status={response.status_code}")
+        print(f"[push] silent push success: status={response.status_code}", flush=True)
     except requests.RequestException as e:
-        print(f"[push] silent push failed for {token}: {e}")
+        print(f"[push] silent push failed for {token}: {e}", flush=True)
 
 
 def send_push_notification(token, title, body, data=None):
@@ -52,10 +76,10 @@ def send_push_notification(token, title, body, data=None):
     `token` should be an Expo push token like ExponentPushToken[xxxxxxxx].
     Fails silently (logs) so a notification failure never breaks the calling view.
     """
-    print(f"[push] attempting to send: token={token}, title={title}, body={body}")
+    print(f"[push] attempting to send: token={token}, title={title}, body={body}", flush=True)
     
     if not token:
-        print("[push] no token, skipping")
+        print("[push] no token, skipping", flush=True)
         return
 
     is_voice_call = bool(data and data.get("type") == "voice_call")
@@ -74,7 +98,7 @@ def send_push_notification(token, title, body, data=None):
         payload["ttl"] = 45
 
     try:
-        print(f"[push] posting to {EXPO_PUSH_URL} with title='{title}'")
+        print(f"[push] posting to {EXPO_PUSH_URL} with title='{title}'", flush=True)
         response = requests.post(
             EXPO_PUSH_URL,
             json=payload,
@@ -85,9 +109,9 @@ def send_push_notification(token, title, body, data=None):
             timeout=5,
         )
         response.raise_for_status()
-        print(f"[push] success! response status: {response.status_code}, response: {response.text}")
+        print(f"[push] success! response status: {response.status_code}, response: {response.text}", flush=True)
     except requests.RequestException as e:
-        print(f"[push] failed to send to {token}: {e}")
+        print(f"[push] failed to send to {token}: {e}", flush=True)
 
 
 def create_notification(user, title, body, notification_type, data=None):

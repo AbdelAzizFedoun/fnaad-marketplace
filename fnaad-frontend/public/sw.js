@@ -10,16 +10,20 @@ self.addEventListener("push", (event) => {
     return;
   }
 
+  const isVoiceCall = data.type === "voice_call";
   event.waitUntil(self.registration.showNotification(payload.title || "FNAAD", {
     body: payload.body || "You have a new notification.",
     icon: "/assets/logo-icon.png",
     badge: "/assets/logo-icon.png",
-    tag: data.type === "voice_call"
+    tag: isVoiceCall
       ? `fnaad-call-${data.call_id}`
       : `fnaad-notification-${data.notification_id || Date.now()}`,
-    requireInteraction: data.type === "voice_call",
+    requireInteraction: isVoiceCall,
+    renotify: isVoiceCall,
+    silent: false,
+    vibrate: isVoiceCall ? [1000, 500, 1000, 500, 1000] : [200, 100, 200],
     data,
-    actions: data.type === "voice_call" ? [{ action: "answer", title: "Answer" }, { action: "decline", title: "Decline" }] : [],
+    actions: isVoiceCall ? [{ action: "answer", title: "Answer" }, { action: "decline", title: "Decline" }] : [],
   }));
 });
 

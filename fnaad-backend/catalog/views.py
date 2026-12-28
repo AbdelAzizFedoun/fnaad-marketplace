@@ -67,7 +67,7 @@ from .serializers import (
 )
 from .image_utils import generate_product_thumbnail, compute_image_hashes
 from .duplication import find_potential_copy
-from accounts.push import send_push_notification, send_silent_push, create_notification
+from accounts.push import send_push_notification, send_silent_push, send_web_push, create_notification
 from .permissions import IsSuperAdmin
 from .studio_media import InvalidStudioVideo, VideoProbeUnavailable, probe_video_duration
 
@@ -1176,6 +1176,18 @@ class VoiceCallStatusView(drf_views.APIView):
                         "call_id": call.id,
                         "conversation_id": call.conversation_id,
                     },
+                )
+            if getattr(call.recipient, "web_push_subscription", None):
+                send_web_push(
+                    call.recipient.web_push_subscription,
+                    "",
+                    "",
+                    {
+                        "type": "voice_call_cancelled",
+                        "call_id": call.id,
+                        "conversation_id": call.conversation_id,
+                    },
+                    ttl=30,
                 )
         return Response(VoiceCallSerializer(call).data)
 

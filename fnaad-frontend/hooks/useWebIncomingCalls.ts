@@ -32,8 +32,21 @@ export function useWebIncomingCalls(isLoggedIn: boolean, currentUserId?: number 
       void navigator.serviceWorker.register("/sw.js").then(async (registration) => {
         if (Notification.permission === "default") await Notification.requestPermission();
         if (Notification.permission !== "granted") return;
-        const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toUint8Array(VAPID_PUBLIC_KEY) });
-        await registerWebPushSubscription(subscription.toJSON());
+        const appKey = toUint8Array(VAPID_PUBLIC_KEY);
+        let subscription = await registration.pushManager.getSubscription();
+        try {
+          if (subscription) {
+            await registerWebPushSubscription(subscription.toJSON());
+          } else {
+            subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: appKey });
+            await registerWebPushSubscription(subscription.toJSON());
+          }
+        } catch {
+          // If an existing subscription was created with a different VAPID key, reset and re-subscribe.
+          await subscription?.unsubscribe().catch(() => undefined);
+          const fresh = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: appKey });
+          await registerWebPushSubscription(fresh.toJSON());
+        }
       }).catch(() => undefined);
     }
 
@@ -50,7 +63,11 @@ export function useWebIncomingCalls(isLoggedIn: boolean, currentUserId?: number 
           body: call.other_user_name ? `${call.other_user_name} is calling you.` : "Someone is calling you. Click to answer.",
           tag: `fnaad-call-${call.id}`,
           requireInteraction: true,
-        });
+          vibrate: [1000, 500, 1000, 500, 1000],
+        } as NotificationOptions);
+        if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+          navigator.vibrate([1000, 500, 1000, 500, 1000]);
+        }
         notification.onclick = () => {
           window.focus();
           router.push({ pathname: "/conversation/[id]", params: { id: String(call.conversation), incomingCall: "1" } });
@@ -65,7 +82,7 @@ export function useWebIncomingCalls(isLoggedIn: boolean, currentUserId?: number 
 
     let busy = false;
     const poll = async () => {
-      if (busy || document.hidden) return;
+      if (busy) return;
       busy = true;
       try {
         const summary = await fetchActivitySummary();
