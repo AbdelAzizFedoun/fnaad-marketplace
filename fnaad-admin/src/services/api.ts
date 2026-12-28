@@ -135,8 +135,8 @@ export const suspendArtist = (id: number, isSuspended: boolean, reason?: string)
 
 // ---- Subscriptions ----
 export const getAdminSubscriptions = () => api.get("/billing/admin/subscriptions/");
-export const activateSubscription = (id: number, days: number) =>
-  api.patch(`/billing/admin/subscriptions/${id}/activate/`, { action: "activate", days });
+export const activateSubscription = (id: number, days: number, mode: "fresh" | "extend" = "extend") =>
+  api.patch(`/billing/admin/subscriptions/${id}/activate/`, { action: "activate", days, mode });
 export const cancelSubscription = (id: number) =>
   api.patch(`/billing/admin/subscriptions/${id}/activate/`, { action: "cancel" });
 

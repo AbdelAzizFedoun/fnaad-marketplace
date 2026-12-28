@@ -122,10 +122,10 @@ export default function Subscriptions() {
     );
   };
 
-  const handleActivate = async (id: number, days: number) => {
+  const handleActivate = async (id: number, days: number, mode: "fresh" | "extend") => {
     setActingId(id);
     try {
-      const res = await activateSubscription(id, days);
+      const res = await activateSubscription(id, days, mode);
       updateSubscription(res.data);
     } catch (err) {
       console.error("Activate subscription error:", err);
@@ -259,12 +259,22 @@ export default function Subscriptions() {
                 <div className="mt-5 flex flex-wrap gap-2">
                   {[30, 90, 365].map((days) => (
                     <button
-                      key={days}
-                      onClick={() => handleActivate(subscription.id, days)}
+                      key={`fresh-${days}`}
+                      onClick={() => handleActivate(subscription.id, days, "fresh")}
                       disabled={isActing}
                       className="bg-success text-bg rounded-md px-4 py-2 text-xs font-bold disabled:opacity-50"
                     >
-                      {isActing ? "..." : `Activate ${days}d`}
+                      {isActing ? "..." : `Fresh ${days}d`}
+                    </button>
+                  ))}
+                  {[30, 90, 365].map((days) => (
+                    <button
+                      key={`extend-${days}`}
+                      onClick={() => handleActivate(subscription.id, days, "extend")}
+                      disabled={isActing}
+                      className="border border-success/60 text-success hover:bg-success/10 rounded-md px-4 py-2 text-xs font-bold disabled:opacity-50"
+                    >
+                      {isActing ? "..." : `Add ${days}d to remaining`}
                     </button>
                   ))}
                   <button

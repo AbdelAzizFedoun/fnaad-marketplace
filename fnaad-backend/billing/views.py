@@ -415,8 +415,15 @@ class AdminActivateSubscriptionView(generics.UpdateAPIView):
 
         if action == "activate":
             days = int(request.data.get("days", 30))
+            if days <= 0 or days > 3650:
+                return Response({"detail": "days must be between 1 and 3650."}, status=400)
+            mode = request.data.get("mode", "extend")
+            if mode not in {"fresh", "extend"}:
+                return Response({"detail": "mode must be 'fresh' or 'extend'."}, status=400)
             now = timezone.now()
-            renewal_start = max(now, subscription.current_period_end) if subscription.current_period_end else now
+            renewal_start = now
+            if mode == "extend" and subscription.current_period_end:
+                renewal_start = max(now, subscription.current_period_end)
             subscription.status = Subscription.STATUS_ACTIVE
             subscription.current_period_end = renewal_start + timedelta(days=days)
             subscription.save()
