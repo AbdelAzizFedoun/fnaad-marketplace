@@ -11,7 +11,9 @@
   <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED"/>
   <uses-permission android:name="android.permission.RECORD_AUDIO"/>
   <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
   <uses-permission android:name="android.permission.VIBRATE"/>
+  <uses-permission android:name="android.permission.WAKE_LOCK"/>
   <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="32" tools:replace="android:maxSdkVersion"/>
   <queries>
     <intent>
@@ -40,5 +42,15 @@
         <data android:scheme="exp+fnaad-frontend"/>
       </intent-filter>
     </activity>
+    <service android:name=".FnaadFirebaseMessagingService" android:exported="false">
+      <intent-filter android:priority="0">
+        <action android:name="com.google.firebase.MESSAGING_EVENT"/>
+      </intent-filter>
+    </service>
+    <receiver android:name=".CallActionReceiver" android:enabled="true" android:exported="false">
+      <intent-filter>
+        <action android:name="com.abdel22.fnaadfrontend.ACTION_DECLINE_CALL"/>
+      </intent-filter>
+    </receiver>
   </application>
 </manifest>

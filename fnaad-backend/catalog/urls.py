@@ -23,7 +23,7 @@ from .views import (
     product_public_view, SiteSettingsView,
     UnreadMessageCountView,
     ResumeCancelledConversationView, SpotlightListView, MySpotlightFeaturesView, CreateSpotlightRequestView, ArtistSpotlightApprovalView, AdminSpotlightFeaturesView, AdminSpotlightApprovalView,
-    VoiceCallStartView, VoiceCallHistoryView, ActiveVoiceCallView, ActivitySummaryView, VoiceCallStatusView, VoiceCallSignalsView, ArtistCallSearchView, StartArtistCallConversationView,
+    VoiceCallStartView, VoiceCallHistoryView, ActiveVoiceCallView, ActivitySummaryView, VoiceCallStatusView, VoiceCallDeclineByTokenView, VoiceCallSignalsView, ArtistCallSearchView, StartArtistCallConversationView,
     UserReportCreateView, AdminUserReportListView,
 )
 from .admin_views import FlaggedCopiesListView, ConfirmCopyView, OverruleCopyView, EvidenceReviewListView, EvidenceReviewDecisionView
@@ -57,6 +57,7 @@ urlpatterns = [
     path("voice-calls/history/", VoiceCallHistoryView.as_view(), name="voice-call-history"),
     path("conversations/<int:pk>/voice-calls/active/", ActiveVoiceCallView.as_view(), name="voice-call-active"),
     path("voice-calls/<int:call_id>/status/", VoiceCallStatusView.as_view(), name="voice-call-status"),
+    path("voice-calls/<int:call_id>/decline-by-token/", VoiceCallDeclineByTokenView.as_view(), name="voice-call-decline-by-token"),
     path("voice-calls/<int:call_id>/signals/", VoiceCallSignalsView.as_view(), name="voice-call-signals"),
     path("conversations/<int:pk>/messages/", ConversationMessagesDeleteView.as_view(), name="conversation-messages-delete"),
     path("conversations/<int:pk>/pin/", ConversationPinMessageView.as_view(), name="conversation-pin"),

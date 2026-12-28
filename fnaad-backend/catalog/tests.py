@@ -500,6 +500,75 @@ class CatalogPermissionTests(APITestCase):
         self.assertEqual(response.data["status"], "ringing")
         self.assertEqual(response.data["recipient"], self.artist.id)
 
+    @patch("accounts.push.requests.post")
+    def test_voice_call_push_uses_call_channel_and_decline_token(self, mock_post):
+        mock_post.return_value.status_code = 200
+        mock_post.return_value.text = "{}"
+        mock_post.return_value.raise_for_status = lambda: None
+        self.artist.expo_push_token = "ExponentPushToken[artist-test-token]"
+        self.artist.save(update_fields=["expo_push_token"])
+
+        conversation = Conversation.objects.create(
+            product=self.product,
+            customer=self.customer,
+        )
+        self.authenticate(self.customer)
+        response = self.client.post(reverse("voice-call-start", args=[conversation.id]))
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        call_id = response.data["id"]
+
+        self.assertTrue(mock_post.called)
+        payload = mock_post.call_args.kwargs["json"]
+        self.assertEqual(payload["channelId"], "voice_call")
+        self.assertEqual(payload["sound"], "fnaad_ringtone.wav")
+        self.assertEqual(payload["categoryId"], "voice_call")
+        self.assertEqual(payload["ttl"], 45)
+        self.assertEqual(payload["priority"], "high")
+        self.assertIn("decline_token", payload["data"])
+        self.assertIn("decline_url", payload["data"])
+
+        # Unauthenticated background Decline action with valid signed token works.
+        self.client.force_authenticate(user=None)
+        decline_url = reverse("voice-call-decline-by-token", args=[call_id])
+        bad_res = self.client.post(decline_url, {"decline_token": "tampered"}, format="json")
+        self.assertEqual(bad_res.status_code, status.HTTP_403_FORBIDDEN)
+
+        ok_res = self.client.post(
+            decline_url,
+            {"decline_token": payload["data"]["decline_token"]},
+            format="json",
+        )
+        self.assertEqual(ok_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(ok_res.data["status"], "rejected")
+
+    @patch("catalog.views.send_silent_push")
+    def test_cancelling_ringing_call_sends_silent_cancel_push(self, mock_silent_push):
+        self.artist.expo_push_token = "ExponentPushToken[artist-cancel-token]"
+        self.artist.save(update_fields=["expo_push_token"])
+
+        conversation = Conversation.objects.create(
+            product=self.product,
+            customer=self.customer,
+        )
+        self.authenticate(self.customer)
+        start_res = self.client.post(reverse("voice-call-start", args=[conversation.id]))
+        call_id = start_res.data["id"]
+
+        patch_res = self.client.patch(
+            reverse("voice-call-status", args=[call_id]),
+            {"status": "ended"},
+            format="json",
+        )
+        self.assertEqual(patch_res.status_code, status.HTTP_200_OK)
+        mock_silent_push.assert_called_once_with(
+            self.artist.expo_push_token,
+            {
+                "type": "voice_call_cancelled",
+                "call_id": call_id,
+                "conversation_id": conversation.id,
+            },
+        )
+
     def test_public_gallery_and_detail_only_expose_approved_products(self):
         self.product.is_public_visible = True
         self.product.save(update_fields=["is_public_visible"])

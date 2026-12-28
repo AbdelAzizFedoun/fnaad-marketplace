@@ -1,3 +1,4 @@
+
 package com.abdel22.fnaadfrontend
 
 import android.app.Application
@@ -23,6 +24,7 @@ class MainApplication : Application(), ReactApplication {
         PackageList(this).packages.apply {
           // Packages that cannot be autolinked yet can be added manually here, for example:
           // add(MyReactNativePackage())
+          add(FnaadCallPackage())
         }
     )
   }
@@ -35,6 +37,7 @@ class MainApplication : Application(), ReactApplication {
       ReleaseLevel.STABLE
     }
     loadReactNative(this)
+    CallNotificationHelper.ensureCallChannel(this)
     ApplicationLifecycleDispatcher.onApplicationCreate(this)
   }
 

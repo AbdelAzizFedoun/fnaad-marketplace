@@ -6,7 +6,9 @@ import VoiceCallAudio from "./VoiceCallAudio";
 import Image from "./MediaImage";
 import IconWallpaper from "./IconWallpaper";
 import { useTheme } from "../context/ThemeContext";
-import { setAudioModeAsync } from "expo-audio";
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from "expo-audio";
+
+const DEFAULT_RINGTONE = require("../assets/sounds/fnaad_ringtone.wav");
 
 type CallPhase = "idle" | "incoming" | "outgoing" | "connecting" | "connected" | "ended" | "error";
 
@@ -79,9 +81,43 @@ export default function VoiceCallOverlay({
     if (phase !== "incoming") return;
     let audioContext: AudioContext | null = null;
     let timer: ReturnType<typeof setInterval> | null = null;
+    let ringtonePlayer: AudioPlayer | null = null;
+
+    if (Platform.OS !== "web") {
+      let cancelled = false;
+      Vibration.vibrate([0, 1000, 1000], true);
+      void setAudioModeAsync({
+        playsInSilentMode: true,
+        interruptionMode: "doNotMix",
+        allowsRecording: false,
+        shouldRouteThroughEarpiece: false,
+      })
+        .then(() => {
+          if (cancelled) return;
+          ringtonePlayer = createAudioPlayer(DEFAULT_RINGTONE);
+          ringtonePlayer.loop = true;
+          ringtonePlayer.volume = 1;
+          ringtonePlayer.play();
+        })
+        .catch(() => {
+          // Vibration still alerts the user if audio playback is unavailable.
+        });
+      return () => {
+        cancelled = true;
+        Vibration.cancel();
+        if (ringtonePlayer) {
+          try {
+            ringtonePlayer.pause();
+            ringtonePlayer.remove();
+          } catch {
+            // Player may already be released on unmount.
+          }
+        }
+      };
+    }
+
     const ring = () => {
-      Vibration.vibrate([0, 350, 250]);
-      if (Platform.OS === "web" && typeof window !== "undefined") {
+      if (typeof window !== "undefined") {
         try {
           audioContext = new window.AudioContext();
           const oscillator = audioContext.createOscillator();
@@ -94,7 +130,7 @@ export default function VoiceCallOverlay({
       }
     };
     ring(); timer = setInterval(ring, 1800);
-    return () => { if (timer) clearInterval(timer); Vibration.cancel(); void audioContext?.close(); };
+    return () => { if (timer) clearInterval(timer); void audioContext?.close(); };
   }, [phase]);
   useEffect(() => {
     if (phase !== "connected" && phase !== "connecting") return;

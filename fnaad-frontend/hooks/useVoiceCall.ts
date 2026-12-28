@@ -15,6 +15,7 @@ import {
   RTCSessionDescription,
   mediaDevices,
 } from "react-native-webrtc";
+import { clearNativeCallScreenFlags, dismissNativeCallNotification } from "./usePushNotifications";
 
 type CallPhase = "idle" | "incoming" | "outgoing" | "connecting" | "connected" | "ended" | "error";
 type RemoteDescription = { type: string | null; sdp: string };
@@ -35,7 +36,14 @@ const CALL_AUDIO_CONSTRAINTS = {
   video: false,
 } as any;
 
-export function useVoiceCall(conversationId: number, currentUserId?: number) {
+export function useVoiceCall(
+  conversationId: number,
+  currentUserId?: number,
+  options?: { autoAccept?: boolean; targetCallId?: number | null }
+) {
+  const autoAccept = Boolean(options?.autoAccept);
+  const targetCallId = options?.targetCallId ?? null;
+  const autoAcceptedCallId = useRef<number | null>(null);
   const [call, setCall] = useState<VoiceCall | null>(null);
   const [phase, setPhase] = useState<CallPhase>("idle");
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
@@ -67,11 +75,15 @@ export function useVoiceCall(conversationId: number, currentUserId?: number) {
   }, []);
 
   const finishCall = useCallback((nextPhase: CallPhase) => {
+    const activeCall = callRef.current;
+    if (activeCall?.id) dismissNativeCallNotification(activeCall.id);
+    if (targetCallId) dismissNativeCallNotification(targetCallId);
+    clearNativeCallScreenFlags();
     cleanupPeer();
     callRef.current = null;
     setCall(null);
     setPhase(nextPhase);
-  }, [cleanupPeer]);
+  }, [cleanupPeer, targetCallId]);
 
   const createPeer = useCallback(async (activeCall: VoiceCall, acquiredStream?: MediaStream) => {
     if (peerRef.current) return peerRef.current;
@@ -192,6 +204,7 @@ export function useVoiceCall(conversationId: number, currentUserId?: number) {
   const acceptCall = useCallback(async () => {
     const activeCall = callRef.current;
     if (!activeCall || activeCall.recipient !== currentUserId) return;
+    dismissNativeCallNotification(activeCall.id);
     setError("");
     try {
       await createPeer(activeCall);
@@ -212,6 +225,7 @@ export function useVoiceCall(conversationId: number, currentUserId?: number) {
   const declineCall = useCallback(async () => {
     const activeCall = callRef.current;
     if (!activeCall) return;
+    dismissNativeCallNotification(activeCall.id);
     try {
       await updateVoiceCallStatus(activeCall.id, "rejected");
     } catch (statusError: unknown) {
@@ -264,6 +278,7 @@ export function useVoiceCall(conversationId: number, currentUserId?: number) {
         if (incoming.recipient !== currentUserId || incoming.status !== "ringing") return;
         handledCallId.current = incoming.id;
         callRef.current = incoming;
+        dismissNativeCallNotification(incoming.id);
         setCall(incoming);
         setPhase("incoming");
       } catch (pollError: any) {
@@ -279,6 +294,15 @@ export function useVoiceCall(conversationId: number, currentUserId?: number) {
       clearInterval(interval);
     };
   }, [conversationId, currentUserId, finishCall, phase]);
+
+  useEffect(() => {
+    if (!autoAccept || phase !== "incoming" || !call) return;
+    if (call.recipient !== currentUserId) return;
+    if (targetCallId && targetCallId !== call.id) return;
+    if (autoAcceptedCallId.current === call.id) return;
+    autoAcceptedCallId.current = call.id;
+    void acceptCall();
+  }, [autoAccept, phase, call, currentUserId, targetCallId, acceptCall]);
 
   useEffect(() => {
     if (!call || (phase !== "outgoing" && phase !== "connecting" && phase !== "connected")) return;
@@ -322,10 +346,12 @@ export function useVoiceCall(conversationId: number, currentUserId?: number) {
   useEffect(() => () => {
     const activeCall = callRef.current;
     if (activeCall) {
+      dismissNativeCallNotification(activeCall.id);
       void updateVoiceCallStatus(activeCall.id, "ended").catch((statusError: unknown) =>
         console.warn("Unable to close voice call after leaving conversation:", statusError)
       );
     }
+    clearNativeCallScreenFlags();
     cleanupPeer();
   }, [cleanupPeer]);
 

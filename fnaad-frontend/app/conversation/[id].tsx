@@ -836,7 +836,7 @@ function TypingBubble({ colors }: { colors: any }) {
 }
 
 export default function ConversationScreen() {
-  const { id, autoCall } = useLocalSearchParams();
+  const { id, autoCall, incomingCall, autoAccept, callId } = useLocalSearchParams();
   const { user } = useAuth();
   const { t } = useLanguage();
   const { colors } = useTheme();
@@ -918,7 +918,12 @@ export default function ConversationScreen() {
   const voiceCancelRef = useRef(false);
   const voiceStartXRef = useRef(0);
   const router = useRouter();
-  const voiceCall = useVoiceCall(Number(id), user?.id);
+  const parsedTargetCallId = callId ? Number(callId) : null;
+  const shouldAutoAcceptCall = incomingCall === "1" && autoAccept === "1";
+  const voiceCall = useVoiceCall(Number(id), user?.id, {
+    autoAccept: shouldAutoAcceptCall,
+    targetCallId: Number.isFinite(parsedTargetCallId) && parsedTargetCallId! > 0 ? parsedTargetCallId : null,
+  });
   const autoCallStartedRef = useRef(false);
   const [remoteCallArtwork, setRemoteCallArtwork] = useState<string | null>(null);
 

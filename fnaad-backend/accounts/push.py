@@ -15,6 +15,37 @@ def send_web_push(subscription, title, body, data=None):
         print(f"[web-push] failed: {exc}")
 
 
+def send_silent_push(token, data=None, ttl=30):
+    """
+    Sends a high-priority data-only push notification via Expo's push service
+    (used for silent call-cancel signals so no extra alert banner is shown).
+    """
+    if not token:
+        return
+
+    payload = {
+        "to": token,
+        "priority": "high",
+        "ttl": ttl,
+        "data": data or {},
+    }
+
+    try:
+        response = requests.post(
+            EXPO_PUSH_URL,
+            json=payload,
+            headers={
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+            },
+            timeout=5,
+        )
+        response.raise_for_status()
+        print(f"[push] silent push success: status={response.status_code}")
+    except requests.RequestException as e:
+        print(f"[push] silent push failed for {token}: {e}")
+
+
 def send_push_notification(token, title, body, data=None):
     """
     Sends a push notification via Expo's push service.
@@ -27,18 +58,20 @@ def send_push_notification(token, title, body, data=None):
         print("[push] no token, skipping")
         return
 
+    is_voice_call = bool(data and data.get("type") == "voice_call")
     payload = {
         "to": token,
         "title": title,
         "body": body,
-        "sound": "default",
-        "channelId": "default",
+        "sound": "fnaad_ringtone.wav" if is_voice_call else "default",
+        "channelId": "voice_call" if is_voice_call else "default",
         "priority": "high",
         "_displayInForeground": True,
         "data": data or {},
     }
-    if data and data.get("type") == "voice_call":
+    if is_voice_call:
         payload["categoryId"] = "voice_call"
+        payload["ttl"] = 45
 
     try:
         print(f"[push] posting to {EXPO_PUSH_URL} with title='{title}'")

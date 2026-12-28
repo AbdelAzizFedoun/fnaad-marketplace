@@ -6,6 +6,8 @@ from rest_framework.parsers import MultiPartParser as MPParser, FormParser as FP
 from rest_framework import serializers as drf_serializers
 from rest_framework.pagination import PageNumberPagination
 from django.shortcuts import render, get_object_or_404
+from django.core import signing
+from django.urls import reverse
 from django.contrib.auth import get_user_model
 from django.db import connection, models
 from django.db import transaction
@@ -65,7 +67,7 @@ from .serializers import (
 )
 from .image_utils import generate_product_thumbnail, compute_image_hashes
 from .duplication import find_potential_copy
-from accounts.push import send_push_notification, create_notification
+from accounts.push import send_push_notification, send_silent_push, create_notification
 from .permissions import IsSuperAdmin
 from .studio_media import InvalidStudioVideo, VideoProbeUnavailable, probe_video_duration
 
@@ -390,6 +392,11 @@ def expire_voice_call_if_stale(call, now=None):
     call.status = VoiceCall.STATUS_EXPIRED
     call.save(update_fields=["status", "updated_at"])
     call.signals.all().delete()
+    if getattr(call.recipient, "expo_push_token", None):
+        send_silent_push(
+            call.recipient.expo_push_token,
+            {"type": "voice_call_cancelled", "call_id": call.id, "conversation_id": call.conversation_id},
+        )
     create_notification(
         call.caller,
         "Appel manqué",
@@ -1020,12 +1027,31 @@ class VoiceCallStartView(drf_views.APIView):
                 caller=request.user,
                 recipient=recipient,
             )
+        caller_name = (
+            getattr(getattr(request.user, "artist_profile", None), "brand_name", None)
+            or request.user.username
+        )
+        decline_token = signing.dumps(
+            {"call_id": call.id, "recipient_id": recipient.id},
+            salt="voice-call-decline",
+        )
+        decline_url = request.build_absolute_uri(
+            reverse("voice-call-decline-by-token", args=[call.id])
+        )
+        if request.META.get("HTTP_X_FORWARDED_PROTO") == "https" and decline_url.startswith("http://"):
+            decline_url = "https://" + decline_url[len("http://"):]
         create_notification(
             recipient,
+            caller_name,
             "Incoming FNAAD voice call",
-            f"{request.user.username} is calling you.",
             "voice_call",
-            {"call_id": call.id, "conversation_id": conversation.id},
+            {
+                "call_id": call.id,
+                "conversation_id": conversation.id,
+                "caller_name": caller_name,
+                "decline_token": decline_token,
+                "decline_url": decline_url,
+            },
         )
         return Response(VoiceCallSerializer(call).data, status=status.HTTP_201_CREATED)
 
@@ -1121,6 +1147,7 @@ class VoiceCallStatusView(drf_views.APIView):
         else:
             return Response({"status": "Choose accepted, rejected, or ended."}, status=status.HTTP_400_BAD_REQUEST)
 
+        previous_status = call.status
         call.status = new_status
         call.last_activity_at = now
         update_fields = ["status", "last_activity_at", "updated_at"]
@@ -1136,7 +1163,54 @@ class VoiceCallStatusView(drf_views.APIView):
         call.save(update_fields=update_fields)
         if new_status in [VoiceCall.STATUS_REJECTED, VoiceCall.STATUS_ENDED]:
             call.signals.all().delete()
+        if previous_status == VoiceCall.STATUS_RINGING and new_status in [
+            VoiceCall.STATUS_ACCEPTED,
+            VoiceCall.STATUS_REJECTED,
+            VoiceCall.STATUS_ENDED,
+        ]:
+            if getattr(call.recipient, "expo_push_token", None):
+                send_silent_push(
+                    call.recipient.expo_push_token,
+                    {
+                        "type": "voice_call_cancelled",
+                        "call_id": call.id,
+                        "conversation_id": call.conversation_id,
+                    },
+                )
         return Response(VoiceCallSerializer(call).data)
+
+
+class VoiceCallDeclineByTokenView(drf_views.APIView):
+    """Allow Android lock-screen Decline action to reject a ringing call without opening the app."""
+
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request, call_id):
+        token = request.data.get("decline_token")
+        if not token or not isinstance(token, str):
+            return Response({"detail": "Missing decline_token."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            payload = signing.loads(token, salt="voice-call-decline", max_age=120)
+        except signing.SignatureExpired:
+            return Response({"detail": "Decline token expired."}, status=status.HTTP_400_BAD_REQUEST)
+        except signing.BadSignature:
+            return Response({"detail": "Invalid decline token."}, status=status.HTTP_403_FORBIDDEN)
+
+        if payload.get("call_id") != call_id:
+            return Response({"detail": "Token does not match call."}, status=status.HTTP_403_FORBIDDEN)
+
+        call = get_object_or_404(VoiceCall, pk=call_id)
+        if call.recipient_id != payload.get("recipient_id"):
+            return Response({"detail": "Token does not match recipient."}, status=status.HTTP_403_FORBIDDEN)
+
+        if call.status == VoiceCall.STATUS_RINGING:
+            now = timezone.now()
+            call.status = VoiceCall.STATUS_REJECTED
+            call.last_activity_at = now
+            call.ended_at = now
+            call.save(update_fields=["status", "last_activity_at", "ended_at", "updated_at"])
+            call.signals.all().delete()
+        return Response({"status": call.status})
 
 
 class VoiceCallSignalsView(drf_views.APIView):
