@@ -1764,7 +1764,11 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
           <Text style={styles.headerStatus}>{t(conversation.status)}</Text>
           <View style={styles.onlineRow}>
             <View style={[styles.onlineDot, { backgroundColor: conversation.other_user_online ? SUCCESS : colors.textMuted }]} />
-            <Text style={styles.onlineText}>{conversation.other_user_online ? t("online") : t("offline")}</Text>
+            <Text style={styles.onlineText}>
+              {conversation.other_user_online
+                ? `${isCustomer ? conversation.artist_name : conversation.customer_username} ${t("online") || "is online"}`
+                : t("offline")}
+            </Text>
           </View>
         </View>
       </View>
@@ -1920,7 +1924,11 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
               <Text style={styles.headerStatus}>{t(conversation.status)}</Text>
               <View style={styles.onlineRow}>
                 <View style={[styles.onlineDot, { backgroundColor: conversation.other_user_online ? SUCCESS : colors.textMuted }]} />
-                <Text style={styles.onlineText}>{conversation.other_user_online ? t("online") : t("offline")}</Text>
+                <Text style={styles.onlineText}>
+                  {conversation.other_user_online
+                    ? `${isCustomer ? conversation.artist_name : conversation.customer_username} ${t("online") || "is online"}`
+                    : t("offline")}
+                </Text>
               </View>
             </View>
           </View>
