@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useMemo } from "react";
-import { View, Text, StyleSheet, FlatList, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, Linking, Animated, Modal, ScrollView, Image as NativeImage } from "react-native";
+import { View, Text, StyleSheet, FlatList, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Keyboard, Platform, Alert, Linking, Animated, Modal, ScrollView, Image as NativeImage } from "react-native";
 import Image from "../../components/MediaImage";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import * as Location from "expo-location";
@@ -1028,9 +1028,11 @@ export default function ConversationScreen() {
     try {
       await sendMessage(Number(id), text.trim(), replyingTo?.id);
       setText("");
+      Keyboard.dismiss();
       void setConversationTyping(Number(id), false);
       setReplyingTo(null);
       loadConversation();
+      requestAnimationFrame(() => flatListRef.current?.scrollToEnd({ animated: true }));
     } catch (err: any) {
       console.log("Send message error:", err.response?.data || err.message);
       if (!err.response || err.code === "ERR_NETWORK" || err.message?.toLowerCase().includes("network")) {
