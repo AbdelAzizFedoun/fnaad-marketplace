@@ -926,7 +926,9 @@ export default function ConversationScreen() {
   });
   const autoCallStartedRef = useRef(false);
   const [remoteCallArtwork, setRemoteCallArtwork] = useState<string | null>(null);
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(
+    () => Platform.OS !== "web" && Keyboard.isVisible()
+  );
 
   useEffect(() => {
     if (Platform.OS === "web") return;
@@ -2067,7 +2069,7 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
       )}
 
       <View nativeID="conversation-composer" style={[styles.composerDock, Platform.OS === "web" && styles.webComposerDock]}>
-      <View style={[styles.inputRow, keyboardVisible && { paddingBottom: 8 }]}>
+      <View style={[styles.inputRow, keyboardVisible && { paddingTop: 6, paddingBottom: 4, minHeight: 52 }]}>
         <Pressable style={styles.attachBtn} hitSlop={8} onPress={() => setAttachVisible(true)} accessibilityRole="button" accessibilityLabel="Attach a photo or file">
           <Ionicons name="add-circle-outline" size={26} color={colors.textMuted} />
         </Pressable>
