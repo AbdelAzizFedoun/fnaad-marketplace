@@ -43,10 +43,19 @@ export default function LoginScreen() {
       if (!err.response || err.code === "ERR_NETWORK" || err.message?.toLowerCase().includes("network")) {
         setErrorMsg(t("serverUnreachable") || "You are offline. Please check your internet connection and try again.");
       } else {
+        const httpStatus = err.response?.status;
         const detail = err.response?.data?.detail;
         const paused = typeof detail === "string" && detail.toLowerCase().includes("paused");
         setPausedAccount(paused);
-        setErrorMsg(paused ? "This account is paused." : t("loginError"));
+        if (paused) {
+          setErrorMsg("This account is paused.");
+        } else if (httpStatus === 429) {
+          setErrorMsg("Too many login attempts. Please wait a minute and try again.");
+        } else if (httpStatus >= 500 || httpStatus === 404) {
+          setErrorMsg(`Server error (${httpStatus}). Please try again shortly.`);
+        } else {
+          setErrorMsg(t("loginError"));
+        }
       }
     } finally {
       setLoading(false);

@@ -12,7 +12,10 @@ const normalizeApiBaseUrl = (raw?: string) => {
   // A packaged app must never try to call a developer's private LAN address.
   // Older APKs may still contain the local .env value, so fall back to the
   // production API at runtime when that happens.
-  if (/^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(sanitized)) {
+  if (
+    /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(sanitized) ||
+    /your-ngrok-url\.ngrok-free\.app/i.test(sanitized)
+  ) {
     return "https://api-production-167a1dfd.up.railway.app/api";
   }
   return sanitized.endsWith("/api") ? sanitized : `${sanitized}/api`;
@@ -20,7 +23,9 @@ const normalizeApiBaseUrl = (raw?: string) => {
 
 const BASE_URL = normalizeApiBaseUrl(process.env.EXPO_PUBLIC_API_BASE_URL);
 const configuredApiOrigin = (process.env.EXPO_PUBLIC_API_ORIGIN || "").trim().replace(/\/+$/, "");
-const API_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(configuredApiOrigin)
+const API_ORIGIN =
+  /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(configuredApiOrigin) ||
+  /your-ngrok-url\.ngrok-free\.app/i.test(configuredApiOrigin)
   ? BASE_URL.replace(/\/api\/?$/, "")
   : (configuredApiOrigin || BASE_URL.replace(/\/api\/?$/, ""));
 
