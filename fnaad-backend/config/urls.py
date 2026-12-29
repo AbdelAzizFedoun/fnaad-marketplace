@@ -32,9 +32,15 @@ try:
     )
     from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
     from rest_framework import serializers as drf_serializers
+    from accounts.models import User
     from accounts.presence import touch_user_last_seen
     class FnaadTokenSerializer(TokenObtainPairSerializer):
         def validate(self, attrs):
+            identifier = str(attrs.get("email", "")).strip()
+            if identifier and not User.objects.filter(email__iexact=identifier).exists():
+                matching_user = User.objects.filter(username__iexact=identifier).first()
+                if matching_user:
+                    attrs["email"] = matching_user.email
             data = super().validate(attrs)
             if self.user.is_paused:
                 raise drf_serializers.ValidationError("This account is paused. Reactivate it before signing in.")

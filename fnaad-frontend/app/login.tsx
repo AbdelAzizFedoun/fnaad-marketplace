@@ -75,10 +75,10 @@ export default function LoginScreen() {
         {errorMsg ? <Text style={styles.error} accessibilityLiveRegion="polite">{errorMsg}</Text> : null}
         {pausedAccount ? <Pressable style={styles.reactivateBtn} onPress={async () => { setLoading(true); try { await reactivateAccount(email.trim().toLowerCase(), password); await loginUser(email.trim().toLowerCase(), password); await refreshUser(); setLoggedIn(true); router.push("/"); } catch { setErrorMsg("Could not reactivate the account. Check your password and try again."); } finally { setLoading(false); } }}><Text style={styles.reactivateText}>Reactivate account</Text></Pressable> : null}
 
-        <Text style={styles.label}>{t("emailField")}</Text>
+        <Text style={styles.label}>Email or username</Text>
         <TextInput
           style={styles.field}
-          placeholder="fnaad@example.com"
+          placeholder="Email or username"
           placeholderTextColor={colors.textMuted}
           value={email}
           onChangeText={setEmail}
