@@ -926,6 +926,17 @@ export default function ConversationScreen() {
   });
   const autoCallStartedRef = useRef(false);
   const [remoteCallArtwork, setRemoteCallArtwork] = useState<string | null>(null);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const showSub = Keyboard.addListener("keyboardDidShow", () => setKeyboardVisible(true));
+    const hideSub = Keyboard.addListener("keyboardDidHide", () => setKeyboardVisible(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (autoCall !== "1" || autoCallStartedRef.current || !conversation || !user || !isOnline) return;
@@ -1749,8 +1760,8 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
     <KeyboardAvoidingView
       nativeID="conversation-screen"
       style={styles.container}
-      enabled={Platform.OS !== "web"}
-      behavior={Platform.OS === "web" ? undefined : "padding"}
+      enabled={Platform.OS === "ios"}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
       keyboardVerticalOffset={Platform.OS === "ios" ? insets.top : 0}
     >
       <View style={styles.desktopShell}>
@@ -2056,7 +2067,7 @@ const handleStatusChange = async (status: "confirmed" | "cancelled" | "delivered
       )}
 
       <View nativeID="conversation-composer" style={[styles.composerDock, Platform.OS === "web" && styles.webComposerDock]}>
-      <View style={styles.inputRow}>
+      <View style={[styles.inputRow, keyboardVisible && { paddingBottom: 8 }]}>
         <Pressable style={styles.attachBtn} hitSlop={8} onPress={() => setAttachVisible(true)} accessibilityRole="button" accessibilityLabel="Attach a photo or file">
           <Ionicons name="add-circle-outline" size={26} color={colors.textMuted} />
         </Pressable>
