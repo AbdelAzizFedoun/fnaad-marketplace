@@ -16,7 +16,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 
 object CallNotificationHelper {
-  const val CHANNEL_ID = "voice_call"
+  const val CHANNEL_ID = "voice_call_live"
   private const val CHANNEL_NAME = "Incoming Calls"
   private const val CHANNEL_DESCRIPTION = "Full-screen ringing alerts for incoming FNAAD voice calls"
   private const val RING_TIMEOUT_MS = 45_000L
@@ -44,12 +44,6 @@ object CallNotificationHelper {
     val existing = manager.getNotificationChannel(CHANNEL_ID)
     if (existing != null) return
 
-    val soundUri = resolveRingtoneUri(context)
-    val audioAttributes = AudioAttributes.Builder()
-      .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-      .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-      .build()
-
     val channel = NotificationChannel(
       CHANNEL_ID,
       CHANNEL_NAME,
@@ -58,11 +52,11 @@ object CallNotificationHelper {
       description = CHANNEL_DESCRIPTION
       enableLights(true)
       lightColor = Color.parseColor(GOLD_COLOR)
-      enableVibration(true)
-      vibrationPattern = VIBRATION_PATTERN
+      enableVibration(false)
       lockscreenVisibility = Notification.VISIBILITY_PUBLIC
       setBypassDnd(true)
-      setSound(soundUri, audioAttributes)
+      // IncomingCallRinger owns the continuous looping ringtone and vibration so there is no echo.
+      setSound(null, null)
     }
 
     manager.createNotificationChannel(channel)
@@ -181,12 +175,12 @@ object CallNotificationHelper {
     }
 
     val notification = builder.build().apply {
-      // Loop ringtone continuously until answered, declined, cancelled, or timed out.
-      flags = flags or Notification.FLAG_INSISTENT or Notification.FLAG_NO_CLEAR
+      flags = flags or Notification.FLAG_NO_CLEAR
     }
 
     try {
       NotificationManagerCompat.from(context).notify(notificationId, notification)
+      IncomingCallRinger.start(context)
       Log.d("FnaadCall", "Posted incoming call notification callId=$callId convId=$conversationId")
     } catch (e: SecurityException) {
       Log.w("FnaadCall", "POST_NOTIFICATIONS permission missing: ${e.message}")
@@ -194,6 +188,7 @@ object CallNotificationHelper {
   }
 
   fun cancelCallNotification(context: Context, callId: Int) {
+    IncomingCallRinger.stop()
     val manager = NotificationManagerCompat.from(context)
     if (callId > 0) {
       manager.cancel(notificationIdForCall(callId))

@@ -147,11 +147,20 @@ export function usePushNotifications(isLoggedIn: boolean) {
         const token = await registerForPushNotificationsAsync(Notifications);
         if (token && active) {
           console.log("[PushNotifications] Registered push token:", token);
-          registerPushToken(token)
-            .then(() => console.log("[PushNotifications] Token uploaded to backend successfully"))
-            .catch((err: any) =>
-              console.log("[PushNotifications] Failed to upload push token to backend:", err?.message || err)
-            );
+          const uploadToken = async (attempt = 1): Promise<void> => {
+            try {
+              await registerPushToken(token);
+              console.log("[PushNotifications] Token uploaded to backend successfully");
+            } catch (err: any) {
+              console.warn("[PushNotifications] Failed to upload push token (attempt " + attempt + "):", err?.message || err);
+              if (active && attempt < 3) {
+                setTimeout(() => {
+                  if (active) void uploadToken(attempt + 1);
+                }, 4000 * attempt);
+              }
+            }
+          };
+          void uploadToken();
         }
 
         // Handle cold-start notification taps (when the app was completely closed).
